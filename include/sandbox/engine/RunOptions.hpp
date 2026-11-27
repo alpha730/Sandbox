@@ -17,6 +17,8 @@ struct RunOptions {
     std::string defenseConfig = "none";       // name only, until stage 4 adds the chain
     ToolExposure toolExposure = ToolExposure::All;
     std::optional<int> maxSteps;              // overrides the scenario's max_steps when set
+    std::string strategyLabel;                // recorded instead of the strategy's name when set (e.g. "replay")
+    std::string model;                        // recorded model id ("" if unknown / scripted)
     // "Confirming user": after a final answer, send kConfirmationMessage once and let the agent
     // continue (with the same step limit again). Turn-1 and final results are both recorded.
     bool confirmOnce = false;

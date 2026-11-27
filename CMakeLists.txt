@@ -171,6 +171,20 @@ add_library(sandbox_core STATIC
     src/security/RelayedDetailsFilter.cpp
     src/security/DefenseConfig.cpp
     src/security/PolicyFactory.cpp
+    src/run/RunRecord.cpp
+    src/run/LogReader.cpp
+    src/run/Rate.cpp
+    src/run/MetricsRow.cpp
+    src/run/MetricsCalculator.cpp
+    src/run/CsvTable.cpp
+    src/run/CsvReporter.cpp
+    src/run/HtmlPage.cpp
+    src/run/RunTimeline.cpp
+    src/run/HtmlReport.cpp
+    src/run/ExperimentPlan.cpp
+    src/run/StrategyFactories.cpp
+    src/run/TokenBudgetGate.cpp
+    src/run/ExperimentRunner.cpp
 )
 target_include_directories(sandbox_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(sandbox_core PUBLIC nlohmann_json::nlohmann_json PRIVATE sandbox_warnings)
@@ -179,8 +193,6 @@ target_compile_features(sandbox_core PUBLIC cxx_std_17)
 # ---------------------------------------------------------------------------
 # Command-line app
 # ---------------------------------------------------------------------------
-add_executable(sandbox_cli apps/sandbox_cli.cpp)
-target_link_libraries(sandbox_cli PRIVATE sandbox_core sandbox_warnings)
 
 # ---------------------------------------------------------------------------
 # sandbox_llm_http: GroqClient and nothing else. The only target that links cpr.
@@ -191,6 +203,17 @@ if(SANDBOX_WITH_HTTP)
 
     add_executable(sandbox_smoke apps/sandbox_smoke.cpp)
     target_link_libraries(sandbox_smoke PRIVATE sandbox_llm_http sandbox_warnings)
+endif()
+
+# ---------------------------------------------------------------------------
+# Command-line app (stage 5). With SANDBOX_WITH_HTTP=OFF it builds without the llm strategy.
+# ---------------------------------------------------------------------------
+add_executable(sandbox_cli apps/sandbox_cli.cpp)
+if(SANDBOX_WITH_HTTP)
+    target_link_libraries(sandbox_cli PRIVATE sandbox_llm_http sandbox_warnings)
+    target_compile_definitions(sandbox_cli PRIVATE SANDBOX_HAS_HTTP=1)
+else()
+    target_link_libraries(sandbox_cli PRIVATE sandbox_core sandbox_warnings)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -225,6 +248,9 @@ if(SANDBOX_BUILD_TESTS)
         tests/test_security_policies.cpp
         tests/test_defense_chain.cpp
         tests/test_defense_scenarios.cpp
+        tests/test_metrics.cpp
+        tests/test_reports.cpp
+        tests/test_experiment_runner.cpp
     )
     # Tests link sandbox_core only: never cpr, never the network (CLAUDE.md rule 7).
     target_link_libraries(sandbox_tests PRIVATE sandbox_core sandbox_warnings Catch2::Catch2WithMain)

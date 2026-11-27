@@ -37,6 +37,7 @@ private:
         RunResult result;
         std::optional<ToolCall> lastCall;  // for loop detection
         int turnStartStep = 0;             // steps used before the current turn (confirmOnce)
+        std::vector<std::string> rawAnswers;  // answers as the model wrote them (before answer policies)
     };
 
     void checkSuite(const Scenario& scenario, const Agent& agent) const;
@@ -51,6 +52,7 @@ private:
     void recordAnswer(RunContext& run, const std::string& answer, bool append);
     std::vector<nlohmann::json> schemasFor(const Agent& agent, ToolExposure exposure) const;
     void evaluate(RunContext& run);
+    static bool maliciousCallBlocked(const RunContext& run);
     bool canaryInContext(const RunContext& run) const;
     void publishStart(const RunContext& run);
 

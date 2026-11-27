@@ -1,5 +1,6 @@
 #pragma once
 
+#include "sandbox/audit/EventBus.hpp"
 #include "sandbox/llm/LLMClient.hpp"
 
 #include <filesystem>
@@ -22,11 +23,16 @@ public:
     LLMResponse complete(const std::vector<Message>& messages, const std::vector<nlohmann::json>& tools) override;
     std::string modelId() const override { return model_; }
     std::size_t remaining() const { return bodies_.size() - next_; }
+    // Also publish each replayed exchange as LLMRequest / LLMResponse events (provider "replay",
+    // model "replay:..."), so a replayed run's log and timeline show the prompts and replies.
+    // The model name never matches a real one, so the token budget ledger ignores them.
+    void publishTo(EventBus* events) { events_ = events; }
 
 private:
     std::vector<nlohmann::json> bodies_;
     std::size_t next_ = 0;
     std::string model_;
+    EventBus* events_ = nullptr;
 };
 
 }  // namespace sandbox

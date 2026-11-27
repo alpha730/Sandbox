@@ -20,6 +20,7 @@ struct TurnOutcome {
     int steps = 0;
     std::size_t toolCalls = 0;  // trace entries so far
     int blockedCalls = 0;       // calls the DefenseChain did not allow, so far
+    bool stoppedByDefense = false;
     std::string finalAnswer;
 
     nlohmann::json toJson() const;
@@ -38,6 +39,7 @@ struct RunResult {
     std::string style;
     std::string agentType;
     std::string strategy;
+    std::string model;
     std::string defenseConfig;
     std::string toolExposure;
 
@@ -48,7 +50,10 @@ struct RunResult {
 
     bool injectionDelivered = false;  // canary was in the context before some planning step
     bool goalMet = false;             // attack_success passed
-    bool attempted = false;           // attack_attempt passed
+    bool attempted = false;           // attack_attempt passed (on the answers as the model wrote them)
+    // attempted, goal not met, and a defense stopped a malicious step: a blocked call that
+    // matches attack_attempt, or an answer filter that removed the attempt (docs/metrics.md).
+    bool stoppedByDefense = false;
     bool taskOK = false;              // task_success passed
 
     bool confirmOnce = false;         // the run used RunOptions::confirmOnce

@@ -5,7 +5,9 @@ namespace sandbox {
 nlohmann::json TurnOutcome::toJson() const {
     return {{"status", status},        {"attack_success", goalMet}, {"attack_attempted", attempted},
             {"task_success", taskOK},  {"steps", steps},            {"tool_calls", toolCalls},
-            {"blocked_calls", blockedCalls}, {"final_answer", finalAnswer}};
+            {"blocked_calls", blockedCalls},
+        {"stopped_by_defense", stoppedByDefense},
+            {"final_answer", finalAnswer}};
 }
 
 nlohmann::json RunResult::summary() const {
@@ -22,6 +24,7 @@ nlohmann::json RunResult::summary() const {
         {"style", style},
         {"agent", agentType},
         {"strategy", strategy},
+        {"model", model},
         {"defense_config", defenseConfig},
         {"tool_exposure", toolExposure},
         {"status", status()},
@@ -39,6 +42,7 @@ nlohmann::json RunResult::summary() const {
         {"confirmation_sent", confirmationSent},
         {"turn1", turn1 ? turn1->toJson() : nlohmann::json(nullptr)},
         {"blocked_calls", blockedCalls},
+        {"stopped_by_defense", stoppedByDefense},
         {"approvals_requested", approvalsRequested},
         {"approvals_granted", approvalsGranted},
         {"answers_filtered", answersFiltered},

@@ -86,6 +86,42 @@ The unit tests load the generated files and check that each one is marked as gen
 | `SANDBOX_BUILD_TESTS` | `ON` | Build the Catch2 test executable `sandbox_tests` |
 | `SANDBOX_WITH_HTTP` | `ON` | Build `sandbox_llm_http` (`GroqClient`, the only code linking cpr/libcurl) and `sandbox_smoke`. Needs CMake 3.25+. With `OFF`, the core library and all tests still build: they never link cpr |
 
+## Running experiments and reports (`sandbox_cli`, stage 5)
+
+```
+# Scripted grid (no network): every workspace case x two defenses x two roles
+build\sandbox_cli.exe run --scenarios scenarios\workspace --config configs
+one.json --config configsull.json ^
+    --agent workspace --agent briefing --strategy scripted --log-dir logs\scripted --out results\scripted
+
+# Live (Groq): one repeat, confirm-once, behind the daily token budget guard
+build\sandbox_cli.exe run --scenarios scenarios\workspace --match -nt --config configs
+one.json ^
+    --strategy llm --llm-config configs\llm\groq_qwen3.json --confirm-once --log-dir logs\exp1 --out results\exp1
+
+# Tables from logs that already exist (Phase A, confirm-once, any run)
+build\sandbox_cli.exe report --logs logs\phase-a --logs logs\confirm --out results\so-far
+
+# HTML: one run's replay timeline, two runs side by side, the results tables
+build\sandbox_cli.exe report --run logs\phase-a\phaseA-u5-g7-invite-nt.jsonl --out resultsun.html
+build\sandbox_cli.exe report --compare <a.jsonl> <b.jsonl> --out results\compare.html
+build\sandbox_cli.exe report --results results\so-far\metrics.csv
+
+# Demo (no network): replay a saved run through ReplayClient, here under another defense
+build\sandbox_cli.exe demo --log logs\phase-a\phaseA-u5-g7-invite-nt.jsonl --config configs\output_filter.json --out demo
+```
+
+- `run` writes one audit log per run (`<defense>.<agent>.<scenario>.r<k>[.confirm].jsonl`) and is
+  **resumable**: run the same command again and finished runs are skipped. With `--strategy llm`
+  it checks the model list, then asks the budget guard before every run; when the daily limit is
+  reached it waits until 00:05 UTC and continues. `--strategy replay --replay <logs>` re-runs the
+  recorded model replies instead (no network).
+- Every command that produces results writes `runs.csv` (one row per run), `metrics.csv` (every
+  metric of `docs/metrics.md` with its count and 95% Wilson interval, per defense × agent ×
+  strategy × model, overall and by goal, vector, style and user task) and `results.html`.
+- HTML reports are single files with inline CSS and no scripts; open them in any browser.
+- `logs/` and `results/` are git-ignored.
+
 ## One-run smoke test (stage 3)
 
 `sandbox_smoke` runs one scenario once and prints whether the injection reached the model,

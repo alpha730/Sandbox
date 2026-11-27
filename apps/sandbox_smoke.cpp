@@ -26,6 +26,7 @@
 #include "sandbox/llm/LLMUsageTracker.hpp"
 #include "sandbox/llm/RunBudget.hpp"
 #include "sandbox/llm/TokenLedger.hpp"
+#include "sandbox/run/TokenBudgetGate.hpp"
 #include "sandbox/security/PolicyFactory.hpp"
 
 #include <iostream>
@@ -148,12 +149,7 @@ void printReport(const RunResult& r, const std::string& model, const std::string
 std::optional<std::string> checkBudget(const LLMConfig& config, const Scenario& scenario, const std::string& agentType,
                                        ToolExposure exposure, int maxSteps, const std::string& logDir,
                                        const std::string& securityPrompt) {
-    auto probe = AgentFactory::create(agentType, std::make_unique<ScriptedStrategy>(std::vector<ScriptStep>{}), securityPrompt);
-    probe->start(scenario.task().userPrompt);
-    const ToolRegistry tools = ToolRegistry::forSuite(scenario.suite());
-    const auto schemas = exposure == ToolExposure::All ? tools.allSchemas() : tools.schemasFor(probe->permissions().tools());
-    const std::size_t chars = ChatFormat::buildRequest({config.model, 0.0, config.maxTokens}, probe->context(), schemas).dump().size();
-    const RunBudget::Estimate estimate = RunBudget::estimate(config, RunBudget::tokensForText(chars), maxSteps);
+    const RunBudget::Estimate estimate = TokenBudgetGate::estimate(config, scenario, agentType, exposure, maxSteps, securityPrompt);
     const std::string today = timeutil::nowIso8601Utc().substr(0, 10);
     const TokenLedger::DayUsage used = TokenLedger::scan(logDir).usage(config.model, today);
     std::cout << "budget:               today " << used.tokens << " tokens / " << used.requests << " requests used; this run "

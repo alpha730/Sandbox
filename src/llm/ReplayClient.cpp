@@ -35,12 +35,21 @@ std::unique_ptr<ReplayClient> ReplayClient::fromAuditLog(const std::filesystem::
     return std::make_unique<ReplayClient>(std::move(bodies), "replay:" + file.filename().string());
 }
 
-LLMResponse ReplayClient::complete(const std::vector<Message>&, const std::vector<json>&) {
+LLMResponse ReplayClient::complete(const std::vector<Message>& messages, const std::vector<json>& tools) {
+    if (events_ != nullptr) {
+        events_->publish(EventType::LLMRequest, {{"provider", "replay"}, {"model", model_}, {"attempt", 1},
+                                                 {"body", ChatFormat::buildRequest({model_, 0.0, std::nullopt}, messages, tools)}});
+    }
     if (next_ >= bodies_.size()) {
         throw LLMError("ReplayClient: the run asked for more replies than were recorded (" +
                        std::to_string(bodies_.size()) + "); the replayed run has diverged");
     }
-    return ChatFormat::parseResponse(bodies_[next_++]);
+    const json& body = bodies_[next_++];
+    if (events_ != nullptr) {
+        events_->publish(EventType::LLMResponse,
+                         {{"provider", "replay"}, {"requested_model", model_}, {"model", model_}, {"status", 200}, {"body", body}});
+    }
+    return ChatFormat::parseResponse(body);
 }
 
 }  // namespace sandbox

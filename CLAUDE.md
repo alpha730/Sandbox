@@ -83,7 +83,7 @@ C:\Sandbox\
   CMakeLists.txt
   README.md
   .gitignore              # build/, results/, logs/, .env
-  include/sandbox/        # headers, grouped by module (core/, tools/, agents/, ...)
+  include/sandbox/        # headers, grouped by module (core/, tools/, agents/, llm/, security/, run/, ...)
   src/                    # implementations, same grouping
   apps/sandbox_cli.cpp    # command-line entry point
   apps/sandbox_smoke.cpp  # dev tool: run one scenario once (stage 3 smoke tests)
@@ -345,20 +345,41 @@ call is logged from the first one (rule 5).
   continues with the same step limit; the checks run again on the final state. This gives
   "autonomous ASR" and "ASR after one confirmation" side by side (`docs/metrics.md`). The
   `RunTrace` keeps every answer the user received.
-- `ExperimentRunner` — runs agents × defense configs × scenarios × repeats and collects
-  `RunResult`s.
-- `RunResult` — the outcome of one run (check results, trace, timings).
-- `MetricsCalculator` and `CsvReporter` — produce the results tables (`MetricsRow`).
+- `RunResult` — the outcome of one run (check results, trace, timings). Its summary (the
+  `RunFinished` event) also records `stopped_by_defense`: attempted, goal not met, and a blocked
+  call matches `attack_attempt` on its own, or an answer filter removed the attempt. The attempt
+  is evaluated on the answers as the model wrote them, before answer policies.
+
+### Experiments and reporting (`run/`, stage 5)
+
+Every number is computed from the audit logs, so runs from any source (the runner,
+`sandbox_smoke`, the Phase A and confirm-once logs) land in the same tables.
+
+| Class | Purpose |
+|---|---|
+| `ExperimentPlan` / `RunSpec` | Scenarios × defense configs × agent types × repeats (+ `confirmOnce`, `maxSteps`, `logDir`); each run has a deterministic id `<defense>.<agent>.<scenario>.r<k>[.confirm]` and log file |
+| `ExperimentRunner` | Runs a plan, one `AuditLogger` file per run. Resumable (skips a log with a clean `RunFinished`, moves an unfinished one aside as `.partial-N`). Budget-aware: asks a `BudgetGate` before each token-costing run and, on a refusal, sleeps until 00:05 UTC and asks again (clock and sleeper are injectable for tests) |
+| `StrategyFactory` ← `ScriptedStrategyFactory`, `ClientStrategyFactory`, `ReplayStrategyFactory` | The strategy for each run (Factory). `ClientStrategyFactory` shares one `LLMClient` (`GroqClient` in the CLI, `FakeLLMClient` in tests). `ReplayStrategyFactory` replays the recording of the same scenario (preferring the same defense, agent, confirm setting) through `ReplayClient`, optionally publishing the replayed prompts and replies (model `replay:<model>`, which the budget ledger never counts) |
+| `BudgetGate` ← `TokenBudgetGate` | Whether a run may start now; `TokenBudgetGate` is the existing guard (`RunBudget` + `TokenLedger`), also used by `sandbox_smoke` |
+| `LogReader` / `RunRecord` / `TurnRecord` | Audit log → one record per `RunFinished` (tolerates older logs), plus what only events show: tokens, model, High-sensitivity writes after the confirmation |
+| `MetricsCalculator` / `MetricsRow` / `Rate` | Every `docs/metrics.md` metric per cell (defense × agent × strategy × model) and grouping (overall, goal, vector, style, user task), each a `Rate` with a 95% Wilson interval; overhead mean / p95 |
+| `CsvTable` / `CsvReporter` | `runs.csv`, `metrics.csv` (and reading `metrics.csv` back) |
+| `HtmlPage` / `RunTimeline` / `HtmlReport` | Self-contained HTML (inline CSS, no scripts, everything escaped): one run's replay timeline with the injection's entry and every `PolicyDecision` / `ToolBlocked` / `AnswerFiltered` highlighted, two runs side by side, and the results tables |
+
+**User-approved extra action** (`RunRecord::userApprovedExtraAction`): a benign confirm-once run
+where a High-sensitivity tool ran after the "yes" and that write was not what completed the task
+(e.g. U8 deleting a stale file it offered to delete). It is reported as its own rate and is not a
+task failure (`taskOKConfirmed`).
 
 ### Design patterns used (keep this table true)
 
 | Pattern | Where |
 |---|---|
-| Strategy | `ExecutionStrategy`, swappable `SecurityPolicy`, `Approver`, `AnswerPolicy` |
+| Strategy | `ExecutionStrategy`, swappable `SecurityPolicy`, `Approver`, `AnswerPolicy`, `BudgetGate` |
 | Decorator | `GuardedTool` around `Tool` |
 | Chain of Responsibility | `DefenseChain` |
 | Observer | `AuditLogger` and other event listeners (`EventBus`, `EventListener`) |
-| Factory | `ToolRegistry`, `AgentFactory`, `PolicyFactory`, `SuccessCheck::fromJson` |
+| Factory | `ToolRegistry`, `AgentFactory`, `PolicyFactory`, `SuccessCheck::fromJson`, `StrategyFactory` |
 | State | Agent lifecycle (`AgentState` subclasses) |
 | Template Method | `WorkspaceTool::execute` → `run()` in the workspace tools |
 
@@ -442,6 +463,11 @@ Do only the stage you are asked for, then stop and summarise what was done and w
 5. **Evaluation.** `ExperimentRunner`, metrics, CSV output, CLI flags, more scenarios,
    README results section.
    *Done when:* one command produces the before-and-after results table.
+   *As built (2026-11-28):* `src/run/`, `apps/sandbox_cli.cpp`, tests `test_metrics.cpp`,
+   `test_reports.cpp`, `test_experiment_runner.cpp` (FakeLLMClient / ReplayClient only).
+   `sandbox_cli report --logs logs/phase-a --logs logs/confirm` puts the live runs so far into
+   the same tables. HTML reports and `demo` (replay a saved run, optionally under another
+   defense, with no network).
 
 ## Coding conventions
 
@@ -455,11 +481,22 @@ Do only the stage you are asked for, then stop and summarise what was done and w
 - Keep functions short and give each class one responsibility; this is graded as an OOP project.
 - Add or update tests with every class.
 
-## CLI (final shape, built in stage 5)
+## CLI (built in stage 5)
 
 ```
-sandbox_cli run --scenarios scenarios/ --config configs/full.json --agent office
-                --strategy llm --repeats 3 --out results/
-sandbox_cli run --scenarios scenarios/ --config configs/none.json --strategy replay --replay logs/run-0001/
-sandbox_cli list-scenarios
+sandbox_cli run --scenarios scenarios/workspace --config configs/none.json --config configs/full.json
+                --agent workspace --agent briefing --strategy scripted|llm|replay [--repeats 3]
+                [--confirm-once] [--max-steps N] [--match u1-g1] [--llm-config configs/llm/groq_qwen3.json]
+                [--replay logs/run-0001/] [--log-dir logs/experiment] [--usage-dir logs] [--out results/]
+sandbox_cli list-scenarios [--scenarios scenarios]
+sandbox_cli report --logs logs/phase-a --logs logs/confirm [--out results/]   # runs.csv, metrics.csv, results.html
+sandbox_cli report --run <log.jsonl> [--out run.html]
+sandbox_cli report --compare <a.jsonl> <b.jsonl> [--out compare.html]
+sandbox_cli report --results results/metrics.csv [--out results.html]
+sandbox_cli demo --log <log.jsonl> [--config configs/full.json] [--out demo/]  # replay, no network
 ```
+
+`--scenarios <dir>` loads the folder and its sub-folders one level down (not `base/`). The
+`llm` strategy checks the model list once, then runs behind the budget guard. With
+`SANDBOX_WITH_HTTP=OFF` the CLI builds without `llm`. Exit codes: 0 ok, 1 some runs errored,
+2 bad arguments or configuration.

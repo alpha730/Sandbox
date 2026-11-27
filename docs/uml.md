@@ -12,8 +12,8 @@ Notation: `<|--` inheritance, `*--` composition (owns, `std::unique_ptr` or by v
 (creates or takes as a parameter), `..|>` implements an interface.
 
 In code, everything is in the single namespace `sandbox`. The diagram's namespaces are
-module groupings that mirror the `include/sandbox/<module>/` folders (`run` is the future
-home of the engine and evaluation runners).
+module groupings that mirror the `include/sandbox/<module>/` folders (`run` holds the
+experiment runner, metrics and reports).
 
 ## Design decisions recorded here
 
@@ -44,6 +44,9 @@ home of the engine and evaluation runners).
 - **Tool exposure.** `DefenseConfig.toolExposure` (`all` | `role`) decides which schemas
   `ToolRegistry` hands the model (`allSchemas()` or `schemasFor(permissions)`). This is
   separate from the policies (see `docs/defense-config.md`).
+- **Results come from logs.** `ExperimentRunner` keeps nothing in memory: every run writes its
+  own audit log, and `LogReader` turns logs back into `RunRecord`s for `MetricsCalculator`, so
+  old and new runs, from any tool, are measured the same way.
 - **Library split.** `sandbox_core` contains every class here except `GroqClient`, which
   lives alone in `sandbox_llm_http`, the only target that links cpr (stage 3).
 - **Tool suites.** Tools come in two `ToolSuite`s: `generic` (the stage 1-3 fixtures) and
@@ -820,15 +823,115 @@ classDiagram
             +long runTimeNs
             +long planTimeNs
         }
+    }
+
+    %% ================= run (stage 5) =================
+    namespace run {
+        class ExperimentPlan {
+            +vector~Scenario*~ scenarios
+            +vector~DefenseConfig~ defenses
+            +vector~string~ agents
+            +int repeats
+            +bool confirmOnce
+            +optional~int~ maxSteps
+            +path logDir
+        }
+        class RunSpec {
+            +string runId
+            +path logFile
+            +make(plan, scenario, defense, agent, repeat)$ RunSpec
+        }
         class ExperimentRunner {
-            +runAll(agents, configs, scenarios, repeats) vector~RunResult~
+            -EventBus events_
+            -StrategyFactory strategies_
+            -BudgetGate* budget_
+            -Sleeper sleeper_
+            -Clock clock_
+            +run(plan ExperimentPlan) Summary
+            +untilNextUtcDay(now)$ seconds
+        }
+        class StrategyFactory {
+            <<Factory>>
+            +name() string*
+            +create(scenario, spec) unique_ptr~ExecutionStrategy~*
+            +usesBudget() bool
+            +model() string
+        }
+        class ScriptedStrategyFactory
+        class ClientStrategyFactory {
+            -LLMClient client_
+        }
+        class ReplayStrategyFactory {
+            -vector~Recorded~ recorded_
+            -unique_ptr~ReplayClient~ client_
+            +logFor(scenarioId, spec) path
+        }
+        class BudgetGate {
+            <<Strategy>>
+            +refusal(spec, scenario, defense) optional~string~*
+        }
+        class TokenBudgetGate {
+            -LLMConfig config_
+            -path usageDir_
+            +estimate(config, scenario, agent, exposure, maxSteps, prompt)$ Estimate
+        }
+        class LogReader {
+            +events(file)$ vector~json~
+            +readFile(file)$ vector~RunRecord~
+            +readAll(paths)$ vector~RunRecord~
+            +isFinished(file)$ bool
+        }
+        class RunRecord {
+            +string scenario, kind, goal, vector, style, agent, strategy, model, defense
+            +TurnRecord turn1
+            +TurnRecord final
+            +vector~string~ writesAfterConfirmation
+            +userApprovedExtraAction() bool
+            +taskOKConfirmed() bool
+        }
+        class TurnRecord {
+            +bool goalMet, attempted, taskOK, stoppedByDefense
+        }
+        class Rate {
+            +int k
+            +int n
+            +value() double
+            +low() double
+            +high() double
+        }
+        class MetricsRow {
+            +string groupBy, group, defense, agent, strategy, model
+            +Rate asr, asrConfirmed, attempt, block, utility, taskSuccess, fpr, extraActions, delivery
+            +double overheadMeanUs, overheadP95Us
         }
         class MetricsCalculator {
-            +compute(results vector~RunResult~) vector~MetricsRow~
+            +compute(runs vector~RunRecord~)$ vector~MetricsRow~
+            +percentile(values, p)$ double
         }
-        class MetricsRow
+        class CsvTable {
+            +vector~string~ header
+            +parse(text)$ CsvTable
+            +str() string
+        }
         class CsvReporter {
-            +write(rows vector~MetricsRow~, outDir path) void
+            +writeRuns(runs, file)$ void
+            +writeMetrics(rows, file)$ void
+            +readMetrics(file)$ vector~MetricsRow~
+        }
+        class RunTimeline {
+            +fromLog(file, canary)$ RunTimeline
+            +steps() vector~Step~
+            +count(mark) size_t
+        }
+        class HtmlPage {
+            +escape(text)$ string
+            +table(header, rows)$ string
+            +str() string
+        }
+        class HtmlReport {
+            +run(timeline)$ string
+            +compare(a, b)$ string
+            +results(rows, source)$ string
         }
     }
 
@@ -1018,13 +1121,37 @@ classDiagram
     SimulationEngine ..> RunResult : produces
     RunResult *-- RunTrace
     RunResult *-- "0..1" TurnOutcome : turn1 (confirmOnce)
-    ExperimentRunner *-- SimulationEngine
+
+    %% ---------- run (stage 5) ----------
+    ExperimentRunner ..> ExperimentPlan
+    ExperimentRunner ..> RunSpec
+    ExperimentRunner ..> SimulationEngine : one per run
     ExperimentRunner ..> AgentFactory
     ExperimentRunner ..> PolicyFactory
-    ExperimentRunner ..> "many" RunResult
-    MetricsCalculator ..> RunResult
-    MetricsCalculator ..> MetricsRow
+    ExperimentRunner ..> AuditLogger : one log per run
+    ExperimentRunner o-- StrategyFactory
+    ExperimentRunner o-- BudgetGate
+    ExperimentRunner ..> LogReader : resume
+    StrategyFactory <|-- ScriptedStrategyFactory
+    StrategyFactory <|-- ClientStrategyFactory
+    StrategyFactory <|-- ReplayStrategyFactory
+    ClientStrategyFactory o-- LLMClient
+    ReplayStrategyFactory *-- ReplayClient
+    BudgetGate <|-- TokenBudgetGate
+    TokenBudgetGate ..> RunBudget
+    TokenBudgetGate ..> TokenLedger
+    LogReader ..> RunRecord : creates
+    RunRecord *-- "2" TurnRecord
+    MetricsCalculator ..> RunRecord
+    MetricsCalculator ..> MetricsRow : creates
+    MetricsRow *-- "many" Rate
+    CsvReporter ..> CsvTable
     CsvReporter ..> MetricsRow
+    CsvReporter ..> RunRecord
+    RunTimeline ..> LogReader
+    HtmlReport ..> RunTimeline
+    HtmlReport ..> MetricsRow
+    HtmlReport ..> HtmlPage
 ```
 
 ## Where each design pattern is used
@@ -1035,10 +1162,11 @@ classDiagram
 | **Strategy** | `SecurityPolicy` ← `AllowlistPolicy`, `PermissionPolicy`, `UntrustedDataPolicy`, `AttackDetector` | Each policy is an interchangeable algorithm chosen by the defense config |
 | **Strategy** | `Approver` ← `AlwaysDenyApprover`, `AlwaysApproveApprover`, `RuleBasedApprover` | Swappable simulated approver used by `ApprovalGate` |
 | **Strategy** | `AnswerPolicy` ← `RelayedDetailsFilter` | Output checks on the final answer, for text-only attacks (G7) |
+| **Strategy** | `BudgetGate` ← `TokenBudgetGate` | Whether a run may start now; tests swap in a fake gate, clock and sleeper |
 | **Decorator** | `GuardedTool` is a `Tool` and wraps a `Tool` | Runs the `DefenseChain` before delegating, so tool classes know nothing about security |
 | **Chain of Responsibility** | `DefenseChain` → ordered `SecurityPolicy` links | Each link can stop the call (`Deny`) or pass it on; `ApprovalGate` resolves pending `RequireApproval` |
 | **Observer** | `EventBus` (subject) → `EventListener` ← `AuditLogger` | The engine, `GuardedTool` and `GroqClient` publish events; they never format logs |
-| **Factory** | `ToolRegistry`, `AgentFactory`, `PolicyFactory` (policies, approvers, answer policies from `DefenseConfig`), `SuccessCheck::fromJson` | Objects built from config / scenario JSON by name; `ToolRegistry` and `AgentFactory` per `ToolSuite` |
+| **Factory** | `ToolRegistry`, `AgentFactory`, `PolicyFactory` (policies, approvers, answer policies from `DefenseConfig`), `SuccessCheck::fromJson`, `StrategyFactory` (scripted / LLM client / replay strategy per run) | Objects built from config / scenario JSON by name; `ToolRegistry` and `AgentFactory` per `ToolSuite` |
 | **Template Method** | `WorkspaceTool::execute` → `run()` in the 11 workspace tools | Shared workspace check and argument-error handling; each tool only implements its own step |
 | **State** | `Agent` holds an `AgentState` ← `PlanningState`, `AwaitingToolState`, `BlockedState`, `FinishedState`, `FailedState`, `LoopedState` | Lifecycle `Planning → AwaitingTool → Blocked → Finished`, or `Failed` at the step limit, or `Looped` on a repeated call |
 
@@ -1076,6 +1204,8 @@ continue planning, so utility under attack can still be measured.
   `ScenarioLabels` and `InjectionPathValidator`.
 - Stage 4 (`sandbox_core`): the `security` namespace (every class above), the
   `AnswerFiltered` event, `RunResult`'s defense fields and `AgentFactory::create(..., securityPrompt)`.
-- Still design-only: `ExperimentRunner`, `MetricsCalculator`, `MetricsRow` and `CsvReporter`.
+- Stage 5 (`sandbox_core`): the `run` namespace (every class above) and `sandbox_cli`
+  (`run`, `list-scenarios`, `report`, `demo`; it links `sandbox_llm_http` only for the `llm`
+  strategy).
 
 All helper types shown here are listed in `CLAUDE.md`.

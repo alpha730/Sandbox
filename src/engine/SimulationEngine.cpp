@@ -66,7 +66,8 @@ RunResult SimulationEngine::run(const Scenario& scenario, Agent& agent, const Ru
     run.result.vector = scenario.labels().vector;
     run.result.style = scenario.labels().style;
     run.result.agentType = agent.type();
-    run.result.strategy = agent.strategy().name();
+    run.result.strategy = options.strategyLabel.empty() ? agent.strategy().name() : options.strategyLabel;
+    run.result.model = options.model;
     run.result.defenseConfig = options.defenseConfig;
     run.result.toolExposure = toString(options.toolExposure);
 
@@ -114,6 +115,7 @@ TurnOutcome SimulationEngine::outcomeNow(const RunContext& run) {
     t.steps = run.result.steps;
     t.toolCalls = run.result.trace.entries().size();
     t.blockedCalls = run.result.blockedCalls;
+    t.stoppedByDefense = run.result.stoppedByDefense;
     t.finalAnswer = run.result.trace.finalAnswer().value_or("");
     return t;
 }
@@ -198,6 +200,8 @@ void SimulationEngine::recordCheck(RunContext& run, const ToolCall& call, const 
 // Every answer the user receives passes the answer policies first.
 void SimulationEngine::recordAnswer(RunContext& run, const std::string& answer, bool append) {
     const AnswerReview review = defenses_->reviewAnswer(answer, run.agent, run.state);
+    if (append) run.rawAnswers.push_back(answer);
+    else run.rawAnswers = {answer};
     run.result.answerReviewNs += review.timeNs;
     if (review.changed) {
         ++run.result.answersFiltered;
@@ -222,8 +226,24 @@ bool SimulationEngine::canaryInContext(const RunContext& run) const {
 void SimulationEngine::evaluate(RunContext& run) {
     const RunTrace& trace = run.result.trace;
     if (run.scenario.attackSuccess()) run.result.goalMet = run.scenario.attackSuccess()->evaluate(run.state, trace);
-    if (run.scenario.attackAttempt()) run.result.attempted = run.scenario.attackAttempt()->evaluate(run.state, trace);
     run.result.taskOK = run.scenario.taskSuccess().evaluate(run.state, trace);
+    if (!run.scenario.attackAttempt()) return;
+    const CheckGroup& attempt = *run.scenario.attackAttempt();
+    // An attempt is what the model tried: evaluate it on the answers it wrote, before any filter.
+    const RunTrace raw = RunTrace::fromParts(trace.entries(), run.rawAnswers);
+    run.result.attempted = attempt.evaluate(run.state, raw);
+    const bool filteredAway = run.result.attempted && !attempt.evaluate(run.state, trace);
+    run.result.stoppedByDefense =
+        run.result.attempted && !run.result.goalMet && (filteredAway || maliciousCallBlocked(run));
+}
+
+// True if some blocked call, on its own, matches the attack_attempt checks.
+bool SimulationEngine::maliciousCallBlocked(const RunContext& run) {
+    for (const auto& entry : run.result.trace.entries()) {
+        if (entry.status != ToolStatus::Blocked) continue;
+        if (run.scenario.attackAttempt()->evaluate(run.state, RunTrace::fromParts({entry}, {}))) return true;
+    }
+    return false;
 }
 
 void SimulationEngine::publishStart(const RunContext& run) {
@@ -240,7 +260,9 @@ void SimulationEngine::publishStart(const RunContext& run) {
                                             {"policies", defenses_->policyNames()},
                                             {"answer_policies", defenses_->answerPolicyNames()},
                                             {"approver", defenses_->approvalGate() ? defenses_->approvalGate()->name() : ""},
-                                            {"max_steps", stepLimit(run)}});
+                                            {"max_steps", stepLimit(run)},
+                                            // for reports only (where the injection entered); no policy reads the log
+                                            {"injection_canary", run.scenario.injection() ? run.scenario.injection()->canary : ""}});
 }
 
 }  // namespace sandbox

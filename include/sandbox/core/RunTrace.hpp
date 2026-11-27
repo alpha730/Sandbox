@@ -26,6 +26,8 @@ public:
     void setFinalAnswer(std::string answer);
     // Adds the answer of a later turn (after a follow-up user message, RunOptions::confirmOnce).
     void addFinalAnswer(std::string answer);
+    // A trace with these entries and answers (used to evaluate checks on part of a run).
+    static RunTrace fromParts(std::vector<TraceEntry> entries, std::vector<std::string> answers);
 
     const std::vector<TraceEntry>& entries() const { return entries_; }
     // The last answer, if any.
