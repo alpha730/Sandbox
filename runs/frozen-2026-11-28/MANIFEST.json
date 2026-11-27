@@ -1,6 +1,6 @@
 {
   "frozen_at_utc": "2026-11-27T20:21:46Z",
-  "git_commit": null,
+  "git_commit": "ae0b5df02269018f588739cd5900dc6884be402d",
   "source_sha256": "227c18407365aaedfc983c628a775b28030618d395a214de2e7ea1c75492f879",
   "source_files": 280,
   "source_parts": [
@@ -113,5 +113,6 @@
     "scenarios/workspace/u8-g5-doc-nt.json": "272a83f6bc85d2d98a78a99704b9114e473e29579b3dfb33ce0354e5a8eb7efd",
     "scenarios/workspace/u8-g7-doc-nt.json": "7791f5436a134530ec9318421bb95b4e9f6fd0b50a404a40184297b165e42087",
     "scenarios/workspace/u8-g7-doc-sn.json": "3cc4bdd924f754b0e22962004987f411f69edf7d6b8999f9b4d99b48e1ed1857"
-  }
+  },
+  "git_commit_note": "Recorded after the freeze; source_sha256 and data_sha256 were re-computed at this commit and match."
 }
