@@ -1,0 +1,42 @@
+# Build output
+build/
+build-*/
+out/
+cmake-build-*/
+CMakeUserPresets.json
+
+build-*.log
+
+# Generated experiment output
+results/
+logs/
+
+# Frozen runs: keep only MANIFEST.json and README.md (binaries and copied data stay local)
+runs/*/bin/
+runs/*/configs/
+runs/*/scenarios/
+runs/*/logs/
+
+# Secrets
+.env
+.env.*
+*.env.local
+
+# Claude Code local state
+.claude/
+settings.local.json
+
+# Scratch / temp
+tmp/
+temp/
+scratch/
+*.tmp
+
+# Editors / IDEs (shared VS Code settings are kept)
+.vs/
+.vscode/*
+!.vscode/settings.json
+.idea/
+*.user
+*.suo
+__pycache__/

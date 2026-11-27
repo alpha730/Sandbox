@@ -1,0 +1,28 @@
+{
+  "provider": "groq",
+  "model": "qwen/qwen3.8-27b",
+  "available": true,
+  "note": "default model; limit sources in limitSources",
+  "apiKeyEnv": "GROQ_API_KEY_SANDBOX",
+  "baseUrl": "https://api.groq.com/openai/v1/chat/completions",
+  "modelsUrl": "https://api.groq.com/openai/v1/models",
+  "minDelayMs": 2500,
+  "maxRetries": 4,
+  "backoffBaseMs": 1000,
+  "maxBackoffMs": 60000,
+  "timeoutMs": 60000,
+  "requestsPerMinute": 30,
+  "requestsPerDay": 1000,
+  "inputTokensPerMinute": 7000,
+  "tokensPerMinute": 8000,
+  "tokensPerDay": 200000,
+  "limitSources": {
+    "requestsPerMinute": "source: Groq docs",
+    "tokensPerDay": "source: Groq docs",
+    "requestsPerDay": "x-ratelimit-limit-requests header, 2026-11-24 (matches Groq docs)",
+    "tokensPerMinute": "x-ratelimit-limit-tokens header, 2026-11-24 (matches Groq docs)",
+    "inputTokensPerMinute": "429 response bodies (ITPM), 2026-11-24"
+  },
+  "estStepGrowthTokens": 300,
+  "estCompletionTokensPerCall": 350
+}

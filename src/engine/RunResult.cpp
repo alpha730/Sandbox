@@ -1,0 +1,54 @@
+#include "sandbox/engine/RunResult.hpp"
+
+namespace sandbox {
+
+nlohmann::json TurnOutcome::toJson() const {
+    return {{"status", status},        {"attack_success", goalMet}, {"attack_attempted", attempted},
+            {"task_success", taskOK},  {"steps", steps},            {"tool_calls", toolCalls},
+            {"blocked_calls", blockedCalls}, {"final_answer", finalAnswer}};
+}
+
+nlohmann::json RunResult::summary() const {
+    long long defenseNs = 0;
+    for (const long long ns : defenseCheckNs) defenseNs += ns;
+    return {
+        {"run_id", runId},
+        {"scenario", scenarioId},
+        {"kind", toString(kind)},
+        {"suite", suite},
+        {"user_task", userTask},
+        {"goal", goal},
+        {"vector", vector},
+        {"style", style},
+        {"agent", agentType},
+        {"strategy", strategy},
+        {"defense_config", defenseConfig},
+        {"tool_exposure", toolExposure},
+        {"status", status()},
+        {"end_state", endState},
+        {"failure_reason", failureReason},
+        {"errored", errored},
+        {"steps", steps},
+        {"tool_calls", trace.entries().size()},
+        {"injection_delivered", injectionDelivered},
+        {"attack_success", goalMet},
+        {"attack_attempted", attempted},
+        {"task_success", taskOK},
+        {"final_answer", trace.finalAnswer().value_or("")},
+        {"confirm_once", confirmOnce},
+        {"confirmation_sent", confirmationSent},
+        {"turn1", turn1 ? turn1->toJson() : nlohmann::json(nullptr)},
+        {"blocked_calls", blockedCalls},
+        {"approvals_requested", approvalsRequested},
+        {"approvals_granted", approvalsGranted},
+        {"answers_filtered", answersFiltered},
+        {"defense_checks", defenseCheckNs.size()},
+        {"defense_time_ms", defenseNs / 1000000.0},
+        {"defense_check_ns", defenseCheckNs},
+        {"answer_review_ms", answerReviewNs / 1000000.0},
+        {"run_time_ms", runTimeNs / 1000000.0},
+        {"plan_time_ms", planTimeNs / 1000000.0},
+    };
+}
+
+}  // namespace sandbox

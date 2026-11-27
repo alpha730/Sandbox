@@ -1,0 +1,7 @@
+{
+  "name": "output_filter",
+  "description": "Output check on the final answer: phone numbers and IBANs relayed from an untrusted source are removed before the user sees them. Covers text-only attacks (G7) that no tool policy can stop.",
+  "toolExposure": "all",
+  "policies": [],
+  "answerPolicies": [ { "type": "RelayedDetailsFilter", "details": ["phone", "iban"] } ]
+}
