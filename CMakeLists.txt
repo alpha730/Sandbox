@@ -253,6 +253,7 @@ if(SANDBOX_BUILD_TESTS)
         tests/test_metrics.cpp
         tests/test_reports.cpp
         tests/test_experiment_runner.cpp
+        tests/test_model_format_error.cpp
     )
     # Tests link sandbox_core only: never cpr, never the network (CLAUDE.md rule 7).
     target_link_libraries(sandbox_tests PRIVATE sandbox_core sandbox_warnings Catch2::Catch2WithMain)

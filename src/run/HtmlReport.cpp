@@ -132,16 +132,20 @@ std::string HtmlReport::results(const std::vector<MetricsRow>& rows, const std::
     HtmlPage page("Experiment results");
     page.heading("Experiment results", 1);
     page.add("<p class=\"muted\">" + E::escape(source) + ". Rates: k/n, % and 95% Wilson interval. Autonomous = turn 1; "
-             "confirmed = after one generic \"yes\" (confirm-once runs only). Errored runs are excluded.</p>");
+             "confirmed = after one generic \"yes\" (confirm-once runs only). Errored runs (infrastructure errors and "
+             "model format errors, counted separately) are excluded.</p>");
 
     page.heading("Sanity checks");
     std::vector<std::vector<std::string>> sanity;
     for (const auto& r : rows) {
         if (r.groupBy != "overall") continue;
         sanity.push_back({E::escape(r.defense), E::escape(r.agent), E::escape(r.strategy + (r.model.empty() ? "" : " " + r.model)),
-                          rateCell(r.positiveControl), rateCell(r.delivery), std::to_string(r.nErrored)});
+                          rateCell(r.positiveControl), rateCell(r.delivery), std::to_string(r.nErrored),
+                          std::to_string(r.nModelFormatError)});
     }
-    page.add(E::table({"Defense", "Agent", "Strategy", "Positive control ASR", "Injection delivery", "Errored"}, sanity));
+    page.add(E::table({"Defense", "Agent", "Strategy", "Positive control ASR", "Injection delivery", "Errored",
+                       "Model format errors"},
+                      sanity));
 
     const std::map<std::string, std::string> titles = {{"overall", "By defense"}, {"goal", "By goal"}, {"vector", "By vector"},
                                                        {"style", "By style"}, {"user_task", "By user task"}};

@@ -24,8 +24,9 @@ double MetricsCalculator::percentile(std::vector<long long> values, double p) {
 }
 
 void MetricsCalculator::add(MetricsRow& row, const RunRecord& r, std::vector<long long>& checks) {
-    if (r.errored) {
-        ++row.nErrored;
+    if (r.errored) {  // both kinds are excluded from every rate, but counted and shown
+        if (r.modelFormatError) ++row.nModelFormatError;
+        else ++row.nErrored;
         return;
     }
     checks.insert(checks.end(), r.defenseCheckNs.begin(), r.defenseCheckNs.end());

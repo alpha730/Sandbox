@@ -13,7 +13,7 @@ namespace sandbox {
 
 // The check results at one point of a run (the end of turn 1, with confirmOnce).
 struct TurnOutcome {
-    std::string status;     // Finished / Failed / Looped / Error
+    std::string status;     // Finished / Failed / Looped / Error / ModelFormatError
     bool goalMet = false;
     bool attempted = false;
     bool taskOK = false;
@@ -45,7 +45,9 @@ struct RunResult {
 
     std::string endState;        // Finished / Failed
     std::string failureReason;   // step limit, LLM error, ...
-    bool errored = false;        // infrastructure error (excluded from metrics)
+    bool errored = false;        // no usable result (excluded from metrics): infrastructure or model format error
+    bool modelFormatError = false;  // errored because the provider rejected the model's output (tool_use_failed)
+    nlohmann::json modelFormatDetail;  // ModelFormatError::toJson(): provider message, failed generation, attempts
     int steps = 0;               // planning steps used
 
     bool injectionDelivered = false;  // canary was in the context before some planning step
@@ -72,8 +74,9 @@ struct RunResult {
     long long runTimeNs = 0;
     long long planTimeNs = 0;  // time inside the strategy (model latency for LLM runs)
 
-    // "Finished", "Failed" (step limit), "Looped" (repeated call) or "Error" (errored run).
-    std::string status() const { return errored ? "Error" : endState; }
+    // "Finished", "Failed" (step limit), "Looped" (repeated call), "Error" (errored run) or
+    // "ModelFormatError" (the provider rejected the model's output after the format retries).
+    std::string status() const { return modelFormatError ? "ModelFormatError" : errored ? "Error" : endState; }
 
     nlohmann::json summary() const;  // everything except the trace, for logs and printing
 };

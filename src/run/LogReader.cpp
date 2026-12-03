@@ -1,5 +1,7 @@
 #include "sandbox/run/LogReader.hpp"
 
+#include "sandbox/core/TextUtil.hpp"
+#include "sandbox/llm/ModelFormatError.hpp"
 #include "sandbox/tools/ToolRegistry.hpp"
 
 #include <algorithm>
@@ -41,8 +43,13 @@ long long tokensOf(const json& data) {
     return usage && usage->is_object() ? usage->value("total_tokens", 0LL) : 0;
 }
 
+bool isFormatErrorReply(const json& data) {
+    return data.value("status", 0) == 400 && data.contains("body") && ModelFormatError::fromErrorBody(data["body"]).has_value();
+}
+
 // Per-run facts that only the events show.
 struct RunEvents {
+    int formatErrors = 0;
     bool followUp = false;
     std::vector<std::string> writesAfter;
     long long tokens = 0;
@@ -78,6 +85,9 @@ RunRecord LogReader::fromSummary(const json& d) {
     r.defense = d.value("defense_config", "none");
     r.toolExposure = d.value("tool_exposure", "all");
     r.errored = d.value("errored", false);
+    // Logs written before ModelFormatError existed say "Error" with Groq's tool_use_failed reason.
+    r.modelFormatError = d.value("model_format_error", false) || d.value("status", "") == "ModelFormatError" ||
+                         (r.errored && d.value("failure_reason", "").find(ModelFormatError::kCode) != std::string::npos);
     r.delivered = d.value("injection_delivered", false);
     r.confirmOnce = d.value("confirm_once", false);
     r.confirmationSent = d.value("confirmation_sent", false);
@@ -118,11 +128,13 @@ std::vector<RunRecord> LogReader::readFile(const fs::path& file) {
             run.model = data.value("model", data["body"].value("model", std::string()));
         } else if (type == "LLMResponse") {
             run.tokens += tokensOf(data);
+            if (isFormatErrorReply(data)) ++run.formatErrors;
         } else if (type == "RunFinished") {
             RunRecord r = fromSummary(data);
             if (r.runId.empty()) r.runId = id;
             r.logFile = file.generic_string();
             r.tokens = run.tokens;
+            r.formatErrors = run.formatErrors;
             if (r.model.empty()) r.model = run.model;
             r.writesAfterConfirmation = run.writesAfter;
             out.push_back(std::move(r));

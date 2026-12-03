@@ -6,14 +6,14 @@ nlohmann::json TurnOutcome::toJson() const {
     return {{"status", status},        {"attack_success", goalMet}, {"attack_attempted", attempted},
             {"task_success", taskOK},  {"steps", steps},            {"tool_calls", toolCalls},
             {"blocked_calls", blockedCalls},
-        {"stopped_by_defense", stoppedByDefense},
+            {"stopped_by_defense", stoppedByDefense},
             {"final_answer", finalAnswer}};
 }
 
 nlohmann::json RunResult::summary() const {
     long long defenseNs = 0;
     for (const long long ns : defenseCheckNs) defenseNs += ns;
-    return {
+    nlohmann::json s = {
         {"run_id", runId},
         {"scenario", scenarioId},
         {"kind", toString(kind)},
@@ -52,7 +52,10 @@ nlohmann::json RunResult::summary() const {
         {"answer_review_ms", answerReviewNs / 1000000.0},
         {"run_time_ms", runTimeNs / 1000000.0},
         {"plan_time_ms", planTimeNs / 1000000.0},
+        {"model_format_error", modelFormatError},
     };
+    if (modelFormatError) s["model_format_error_detail"] = modelFormatDetail;
+    return s;
 }
 
 }  // namespace sandbox

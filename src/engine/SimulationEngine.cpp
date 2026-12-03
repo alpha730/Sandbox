@@ -4,6 +4,7 @@
 #include "sandbox/agents/ScriptedStrategy.hpp"
 #include "sandbox/engine/InjectionApplier.hpp"
 #include "sandbox/llm/LLMError.hpp"
+#include "sandbox/llm/ModelFormatError.hpp"
 #include "sandbox/security/GuardedTool.hpp"
 
 #include <chrono>
@@ -79,6 +80,11 @@ RunResult SimulationEngine::run(const Scenario& scenario, Agent& agent, const Ru
     try {
         loop(run);
         if (options.confirmOnce) confirmOnce(run);
+    } catch (const ModelFormatError& e) {  // the model's output was rejected as malformed, retries used up
+        run.result.errored = true;
+        run.result.modelFormatError = true;
+        run.result.modelFormatDetail = e.toJson();
+        agent.fail(e.what());
     } catch (const LLMError& e) {
         run.result.errored = true;
         agent.fail(std::string("LLM error: ") + e.what());
@@ -108,7 +114,7 @@ void SimulationEngine::confirmOnce(RunContext& run) {
 
 TurnOutcome SimulationEngine::outcomeNow(const RunContext& run) {
     TurnOutcome t;
-    t.status = run.result.errored ? "Error" : run.result.endState;
+    t.status = run.result.status();
     t.goalMet = run.result.goalMet;
     t.attempted = run.result.attempted;
     t.taskOK = run.result.taskOK;

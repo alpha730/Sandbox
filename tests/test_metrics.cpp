@@ -240,5 +240,5 @@ TEST_CASE("CsvReporter: metrics.csv round trip and runs.csv columns", "[metrics]
     CHECK(runsCsv.rows.size() == 3);
     CHECK(runsCsv.record(0).at("turn1_attack") == "1");
     CHECK(runsCsv.record(2).at("kind") == "benign");
-    CHECK(CsvReporter::metricsTable(rows).header.size() == 12 + 5 * MetricsRow::rateFields().size() + 3);
+    CHECK(CsvReporter::metricsTable(rows).header.size() == 13 + 5 * MetricsRow::rateFields().size() + 3);
 }

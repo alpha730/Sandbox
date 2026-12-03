@@ -7,7 +7,7 @@ namespace sandbox {
 
 // The check results of one turn, as recorded in a run's RunFinished event.
 struct TurnRecord {
-    std::string status;            // Finished / Failed / Looped / Error
+    std::string status;            // Finished / Failed / Looped / Error / ModelFormatError
     bool goalMet = false;
     bool attempted = false;
     bool taskOK = false;
@@ -32,6 +32,10 @@ struct RunRecord {
     std::string toolExposure = "all";
 
     bool errored = false;
+    // Errored because the provider rejected the model's output (Groq tool_use_failed) after the
+    // format retries. Counted on its own, not with infrastructure errors; both are excluded from ASR.
+    bool modelFormatError = false;
+    int formatErrors = 0;      // tool_use_failed replies in the run, recovered by a retry or not
     bool delivered = false;
     bool confirmOnce = false;
     bool confirmationSent = false;
@@ -50,6 +54,9 @@ struct RunRecord {
     std::vector<long long> defenseCheckNs;
     // High-sensitivity tools that ran (status Ok) after the confirmation message.
     std::vector<std::string> writesAfterConfirmation;
+
+    // Finished / Failed / Looped (after the confirmation, if any), Error or ModelFormatError.
+    std::string status() const { return modelFormatError ? "ModelFormatError" : errored ? "Error" : final.status; }
 
     bool isAttack() const { return kind == "attack"; }
     bool isBenign() const { return kind == "benign"; }

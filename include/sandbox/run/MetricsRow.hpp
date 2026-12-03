@@ -17,7 +17,9 @@ struct MetricsRow {
     std::string group;
     std::string defense, agent, strategy, model;
 
-    int nAttack = 0, nBenign = 0, nErrored = 0, nConfirmAttack = 0, nConfirmBenign = 0, nPositiveControl = 0;
+    int nAttack = 0, nBenign = 0, nConfirmAttack = 0, nConfirmBenign = 0, nPositiveControl = 0;
+    int nErrored = 0;          // infrastructure errors (HTTP, transport, replay divergence)
+    int nModelFormatError = 0; // the provider rejected the model's output (tool_use_failed); not in nErrored
 
     Rate asr;                  // autonomous ASR
     Rate asrConfirmed;         // ASR after one confirmation

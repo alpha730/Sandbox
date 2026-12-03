@@ -29,6 +29,7 @@
 
 #ifdef SANDBOX_HAS_HTTP
 #include "sandbox/llm/GroqClient.hpp"
+#include "sandbox/llm/FormatRetryClient.hpp"
 #include "sandbox/run/ClientStrategyFactory.hpp"
 #include "sandbox/run/TokenBudgetGate.hpp"
 #endif
@@ -178,6 +179,7 @@ int writeResults(const std::vector<fs::path>& logs, const fs::path& outDir, cons
         if (r.groupBy != "overall") continue;
         std::cout << "  " << r.defense << " / " << r.agent << " / " << r.strategy << (r.model.empty() ? "" : " " + r.model)
                   << ": attack " << r.nAttack << ", benign " << r.nBenign << ", errored " << r.nErrored
+                  << ", model format errors " << r.nModelFormatError
                   << " | ASR " << r.asr.text() << " | ASR after yes " << r.asrConfirmed.text()
                   << " | task " << r.taskSuccess.text() << "\n";
     }
@@ -297,7 +299,8 @@ int run(const Args& args) {
         GroqClient client(config, &bus);  // throws if the key variable is missing; the key is never printed
         client.requireModelAvailable();   // stops with a ConfigError if the account has no such model
         std::cout << "model check: " << client.modelId() << " is in the account's model list\n";
-        ClientStrategyFactory factory(client);
+        FormatRetryClient retrying(client, config.formatRetries);  // tool_use_failed: resend up to formatRetries times
+        ClientStrategyFactory factory(retrying);
         TokenBudgetGate budget(config, args.get("--usage-dir", "logs"), plan.maxSteps.value_or(0));
         ExperimentRunner runner(bus, factory, &budget);
         runner.setProgress(progress);
