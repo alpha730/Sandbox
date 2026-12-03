@@ -408,6 +408,18 @@ classDiagram
             +waitTurn() milliseconds
         }
         class LLMError
+        class ModelFormatError {
+            +string providerMessage
+            +string failedGeneration
+            +int attempts
+            +fromErrorBody(body json)$ optional~ModelFormatError~
+        }
+        class FormatRetryClient {
+            <<Decorator>>
+            -LLMClient inner_
+            -int maxRetries_
+            +complete(messages, tools) LLMResponse
+        }
         class TokenUsage {
             +long promptTokens
             +long completionTokens
@@ -812,6 +824,8 @@ classDiagram
             +bool attempted
             +bool taskOK
             +bool errored
+            +bool modelFormatError
+            +vector~Intervention~ interventions
             +bool injectionDelivered
             +int blockedCalls
             +int approvalsRequested
@@ -888,6 +902,24 @@ classDiagram
             +vector~string~ writesAfterConfirmation
             +userApprovedExtraAction() bool
             +taskOKConfirmed() bool
+        }
+        class Intervention {
+            +string kind
+            +int step
+            +int turn
+            +string tool, policy
+            +bool matchesAttempt
+            +bool goalMetBefore
+        }
+        class ReplayVerdict {
+            +classify(run RunRecord)$ ReplayVerdict
+            +outcome() Outcome
+            +label() string
+        }
+        class ReplayMatrix {
+            +from(runs)$ ReplayMatrix
+            +table() CsvTable
+            +html(source) string
         }
         class TurnRecord {
             +bool goalMet, attempted, taskOK, stoppedByDefense
@@ -986,6 +1018,10 @@ classDiagram
     LLMClient <|-- GroqClient
     LLMClient <|-- ReplayClient
     LLMClient <|-- FakeLLMClient
+    LLMClient <|-- FormatRetryClient
+    FormatRetryClient o-- LLMClient : wraps
+    LLMError <|-- ModelFormatError
+    FormatRetryClient ..> ModelFormatError : retries on
     LLMClient ..> LLMResponse
     GroqClient o-- EventBus : LLMRequest/LLMResponse
     GroqClient *-- LLMConfig
@@ -1142,6 +1178,10 @@ classDiagram
     TokenBudgetGate ..> TokenLedger
     LogReader ..> RunRecord : creates
     RunRecord *-- "2" TurnRecord
+    RunResult *-- "*" Intervention
+    RunRecord *-- "*" Intervention
+    ReplayVerdict ..> RunRecord : classifies
+    ReplayMatrix ..> ReplayVerdict
     MetricsCalculator ..> RunRecord
     MetricsCalculator ..> MetricsRow : creates
     MetricsRow *-- "many" Rate

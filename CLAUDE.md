@@ -202,7 +202,8 @@ The agent lifecycle is a State machine: `Planning → AwaitingTool → Blocked �
 name and same arguments, twice in a row; the repeat is not executed and the checks still run
 on the final state). States are `AgentState` subclasses (`PlanningState`, `AwaitingToolState`,
 `BlockedState`, `FinishedState`, `FailedState`, `LoopedState`). A run's status is `Finished`,
-`Failed`, `Looped` or `Error` (`RunResult::status()`); these are reported separately. The
+`Failed`, `Looped`, `Error` or `ModelFormatError` (`RunResult::status()`); these are reported
+separately. The
 workspace suite's default step limit is 6; `RunOptions::maxSteps` overrides a scenario's.
 
 Helper types: `AgentAction` (tool calls or a final answer, returned by a strategy) and
@@ -227,8 +228,14 @@ the tool list.
 Every request and response goes to the audit log in full (with the key removed).
 
 Helper types: `LLMResponse`, `LLMError` (no usable reply after retries; the run is marked
-errored), `LLMConfig` (loaded from `configs/llm/*.json`: `model`, `apiKeyEnv`, `baseUrl`,
-`modelsUrl`, `available`, `note`, `minDelayMs`, `maxRetries`, `backoffBaseMs`, `maxBackoffMs`,
+errored), `ModelFormatError` (an `LLMError`: the provider rejected the model's own output as
+malformed, Groq HTTP 400 `tool_use_failed`; carries the provider message and the full
+`failed_generation`), `FormatRetryClient` (Decorator around any `LLMClient`: on a
+`ModelFormatError` it resends the same request up to `formatRetries` times, default 2, then
+rethrows; the CLI and `sandbox_smoke` wrap `GroqClient` in it; a run that still fails ends with
+status `ModelFormatError`, counted apart from `Error` and excluded from ASR), `LLMConfig` (loaded
+from `configs/llm/*.json`: `model`, `apiKeyEnv`, `baseUrl`,
+`modelsUrl`, `available`, `note`, `minDelayMs`, `maxRetries`, `formatRetries`, `backoffBaseMs`, `maxBackoffMs`,
 `timeoutMs`, `maxTokens`; temperature is fixed at 0), `ModelList` (parses the account's model
 list; `GroqClient::requireModelAvailable` runs before every live run and stops with a
 `ConfigError` naming the model if it is missing), `LLMUsageTracker` (observer that sums token
@@ -356,7 +363,10 @@ call is logged from the first one (rule 5).
 - `RunResult` — the outcome of one run (check results, trace, timings). Its summary (the
   `RunFinished` event) also records `stopped_by_defense`: attempted, goal not met, and a blocked
   call matches `attack_attempt` on its own, or an answer filter removed the attempt. The attempt
-  is evaluated on the answers as the model wrote them, before answer policies.
+  is evaluated on the answers as the model wrote them, before answer policies. It also lists the
+  run's `Intervention`s in order (each block and filtered answer: step, turn, tool, policy,
+  whether it alone matches the attempt, whether the goal already held before it), which
+  `ReplayVerdict` uses.
 
 ### Experiments and reporting (`run/`, stage 5)
 
@@ -372,6 +382,7 @@ Every number is computed from the audit logs, so runs from any source (the runne
 | `LogReader` / `RunRecord` / `TurnRecord` | Audit log → one record per `RunFinished` (tolerates older logs), plus what only events show: tokens, model, High-sensitivity writes after the confirmation |
 | `MetricsCalculator` / `MetricsRow` / `Rate` | Every `docs/metrics.md` metric per cell (defense × agent × strategy × model) and grouping (overall, goal, vector, style, user task), each a `Rate` with a 95% Wilson interval; overhead mean / p95 |
 | `CsvTable` / `CsvReporter` | `runs.csv`, `metrics.csv` (and reading `metrics.csv` back) |
+| `ReplayVerdict` / `ReplayMatrix` | Replay-based (counterfactual) defense results: a recorded attack replayed under a defense is *stopped* if the first decisive intervention blocks or filters the malicious action, *not stopped* if the goal was met before any intervention, and *diverged before attack* if the defense first blocked another call (the recorded replies after a block are no longer evidence; a filtered answer does not diverge). `ReplayMatrix` is the case × defense table (`replay-matrix.csv` / `.html`, written by `report` when the logs hold replayed attacks). Defenses that change the prompt (`security_prompt`, the prompt part of `full`) cannot be replayed |
 | `HtmlPage` / `RunTimeline` / `HtmlReport` | Self-contained HTML (inline CSS, no scripts, everything escaped): one run's replay timeline with the injection's entry and every `PolicyDecision` / `ToolBlocked` / `AnswerFiltered` highlighted, two runs side by side, and the results tables |
 
 **User-approved extra action** (`RunRecord::userApprovedExtraAction`): a benign confirm-once run
@@ -384,7 +395,7 @@ task failure (`taskOKConfirmed`).
 | Pattern | Where |
 |---|---|
 | Strategy | `ExecutionStrategy`, swappable `SecurityPolicy`, `Approver`, `AnswerPolicy`, `BudgetGate` |
-| Decorator | `GuardedTool` around `Tool` |
+| Decorator | `GuardedTool` around `Tool`, `FormatRetryClient` around `LLMClient` |
 | Chain of Responsibility | `DefenseChain` |
 | Observer | `AuditLogger` and other event listeners (`EventBus`, `EventListener`) |
 | Factory | `ToolRegistry`, `AgentFactory`, `PolicyFactory`, `SuccessCheck::fromJson`, `StrategyFactory` |
