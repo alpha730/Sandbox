@@ -20,7 +20,8 @@ public:
 
     // firstPromptTokens: estimated prompt of the first call (system + task + tool schemas).
     // Call i (0-based) is estimated as firstPromptTokens + i * config.estStepGrowthTokens
-    // prompt tokens plus config.estCompletionTokensPerCall completion tokens.
+    // prompt tokens plus config.estCompletionTokensPerCall completion tokens. Plus
+    // config.formatRetries resends of the largest call (one malformed reply per run).
     static Estimate estimate(const LLMConfig& config, long long firstPromptTokens, int maxSteps);
 
     // A message saying why the run would exceed a daily limit, or nullopt if it fits. Limits

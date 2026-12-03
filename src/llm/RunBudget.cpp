@@ -4,10 +4,13 @@ namespace sandbox {
 
 RunBudget::Estimate RunBudget::estimate(const LLMConfig& config, long long firstPromptTokens, int maxSteps) {
     Estimate e;
-    for (int i = 0; i < maxSteps; ++i) {
-        e.tokens += firstPromptTokens + i * static_cast<long long>(config.estStepGrowthTokens) + config.estCompletionTokensPerCall;
-    }
-    e.requests = maxSteps;
+    const auto call = [&](int i) {
+        return firstPromptTokens + i * static_cast<long long>(config.estStepGrowthTokens) + config.estCompletionTokensPerCall;
+    };
+    for (int i = 0; i < maxSteps; ++i) e.tokens += call(i);
+    // Format retries (FormatRetryClient): allow for one failing request per run, at the largest size.
+    for (int r = 0; r < config.formatRetries; ++r) e.tokens += call(maxSteps > 0 ? maxSteps - 1 : 0);
+    e.requests = maxSteps + config.formatRetries;
     return e;
 }
 

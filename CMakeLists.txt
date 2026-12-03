@@ -105,6 +105,8 @@ add_library(sandbox_core STATIC
     src/llm/RateLimiter.cpp
     src/llm/ReplayClient.cpp
     src/llm/RetryPolicy.cpp
+    src/llm/ModelFormatError.cpp
+    src/llm/FormatRetryClient.cpp
     src/engine/RunOptions.cpp
     src/engine/RunResult.cpp
     src/engine/SimulationEngine.cpp

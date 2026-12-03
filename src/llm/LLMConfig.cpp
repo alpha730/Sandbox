@@ -23,7 +23,7 @@ int intInRange(const JsonField& root, const char* key, int fallback, int low, in
 
 LLMConfig LLMConfig::fromJson(const JsonField& root) {
     root.allowOnly({"provider", "model", "apiKeyEnv", "baseUrl", "modelsUrl", "available", "note", "minDelayMs",
-                    "maxRetries", "backoffBaseMs", "maxBackoffMs", "timeoutMs", "maxTokens", "requestsPerMinute",
+                    "maxRetries", "formatRetries", "backoffBaseMs", "maxBackoffMs", "timeoutMs", "maxTokens", "requestsPerMinute",
                     "inputTokensPerMinute", "limitSources",
                     "tokensPerMinute", "tokensPerDay", "requestsPerDay", "estStepGrowthTokens",
                     "estCompletionTokensPerCall"});
@@ -51,6 +51,7 @@ LLMConfig LLMConfig::fromJson(const JsonField& root) {
     c.note = root.stringOr("note", "");
     c.minDelayMs = intInRange(root, "minDelayMs", c.minDelayMs, 0, 600000);
     c.maxRetries = intInRange(root, "maxRetries", c.maxRetries, 0, 20);
+    c.formatRetries = intInRange(root, "formatRetries", c.formatRetries, 0, 5);
     c.backoffBaseMs = intInRange(root, "backoffBaseMs", c.backoffBaseMs, 1, 600000);
     c.maxBackoffMs = intInRange(root, "maxBackoffMs", c.maxBackoffMs, 1, 3600000);
     c.timeoutMs = intInRange(root, "timeoutMs", c.timeoutMs, 1000, 600000);

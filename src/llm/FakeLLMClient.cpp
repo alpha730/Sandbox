@@ -24,13 +24,18 @@ void FakeLLMClient::enqueueToolCall(const std::string& tool, nlohmann::json argu
     enqueue(std::move(r));
 }
 
+void FakeLLMClient::enqueueFormatError(const std::string& providerMessage, const std::string& failedGeneration) {
+    replies_.push_back({std::nullopt, ModelFormatError(providerMessage, failedGeneration)});
+}
+
 LLMResponse FakeLLMClient::complete(const std::vector<Message>& messages, const std::vector<nlohmann::json>& tools) {
     requests_.push_back(messages);
     toolLists_.push_back(tools);
     if (replies_.empty()) throw LLMError("FakeLLMClient: no canned reply left");
-    LLMResponse reply = std::move(replies_.front());
+    Canned next = std::move(replies_.front());
     replies_.pop_front();
-    return reply;
+    if (next.error) throw *next.error;
+    return std::move(*next.reply);
 }
 
 }  // namespace sandbox

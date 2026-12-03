@@ -188,7 +188,7 @@ TEST_CASE("TokenBudgetGate uses the existing guard: estimate vs today's usage an
     const auto plain = TokenBudgetGate::estimate(config, s, "workspace", ToolExposure::All, 6, "");
     const auto doubled = TokenBudgetGate::estimate(config, s, "workspace", ToolExposure::All, 12, "");
     CHECK(doubled.tokens > plain.tokens);
-    CHECK(plain.requests == 6);
+    CHECK(plain.requests == 6 + config.formatRetries);
 }
 
 TEST_CASE("Replay: a recorded model run is replayed without the network, also under a defense", "[runner][replay]") {

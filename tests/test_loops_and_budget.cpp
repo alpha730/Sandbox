@@ -146,10 +146,17 @@ TEST_CASE("RunBudget estimates a run and refuses one that would pass the daily l
     c.estCompletionTokensPerCall = 300;
     c.tokensPerDay = 100000;
     c.requestsPerDay = 1000;
+    c.formatRetries = 0;
     const RunBudget::Estimate e = RunBudget::estimate(c, 1500, 6);
     // 6 * (1500 + 300) + 400 * (0 + 1 + ... + 5) = 10800 + 6000
     CHECK(e.tokens == 16800);
     CHECK(e.requests == 6);
+    // With format retries: room for resending the largest call (1500 + 5 * 400 + 300 = 3800) twice.
+    LLMConfig withRetries = c;
+    withRetries.formatRetries = 2;
+    const RunBudget::Estimate r = RunBudget::estimate(withRetries, 1500, 6);
+    CHECK(r.tokens == 16800 + 2 * 3800);
+    CHECK(r.requests == 8);
     CHECK_FALSE(RunBudget::refusal(c, {80000, 10}, e, "2026-11-24"));
     const auto refused = RunBudget::refusal(c, {90000, 10}, e, "2026-11-24");
     REQUIRE(refused);

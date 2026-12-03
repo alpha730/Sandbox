@@ -7,6 +7,7 @@
 #include "sandbox/core/TextUtil.hpp"
 #include "sandbox/llm/ChatFormat.hpp"
 #include "sandbox/llm/LLMError.hpp"
+#include "sandbox/llm/ModelFormatError.hpp"
 #include "sandbox/llm/ModelList.hpp"
 
 #include <cpr/cpr.h>
@@ -100,6 +101,12 @@ LLMResponse GroqClient::complete(const std::vector<Message>& messages, const std
         publishResponse(retries, reply);
         recordUsage(reply, bodyText.size());
         if (reply.status == 200) return parseSuccess(reply);
+        if (reply.status == 400) {  // the model's output was malformed (full body is in the LLMResponse event)
+            const json parsed = json::parse(reply.body, nullptr, false);
+            if (auto formatError = ModelFormatError::fromErrorBody(parsed.is_discarded() ? json() : withoutKey(parsed))) {
+                throw *formatError;  // FormatRetryClient decides whether to send the request again
+            }
+        }
 
         const RetryPolicy::Decision decision = retry_.decide(retries, reply.status, reply.retryAfter, reply.body);
         if (!decision.retry) {

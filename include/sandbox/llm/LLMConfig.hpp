@@ -24,6 +24,8 @@ struct LLMConfig {
     std::string note;           // free text, e.g. why a config is unavailable
     int minDelayMs = 2500;      // minimum gap between two requests (rate limiting)
     int maxRetries = 4;         // retries after the first attempt (429, 5xx, transport errors)
+    int formatRetries = 2;      // resends of a request whose reply the provider rejected as malformed
+                                // (Groq "tool_use_failed"; FormatRetryClient)
     int backoffBaseMs = 1000;   // exponential backoff when there is no Retry-After header
     int maxBackoffMs = 60000;
     int timeoutMs = 60000;

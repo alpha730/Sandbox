@@ -21,6 +21,7 @@
 #include "sandbox/engine/ScenarioError.hpp"
 #include "sandbox/engine/ScenarioLoader.hpp"
 #include "sandbox/engine/SimulationEngine.hpp"
+#include "sandbox/llm/FormatRetryClient.hpp"
 #include "sandbox/llm/GroqClient.hpp"
 #include "sandbox/llm/ChatFormat.hpp"
 #include "sandbox/llm/LLMUsageTracker.hpp"
@@ -207,6 +208,7 @@ int run(const Options& o) {
     bus.subscribe(usage);
 
     std::unique_ptr<GroqClient> client;
+    std::unique_ptr<FormatRetryClient> retrying;
     std::unique_ptr<ExecutionStrategy> strategy;
     std::string model = "(scripted)";
     if (o.strategy == "llm") {
@@ -222,7 +224,8 @@ int run(const Options& o) {
         bus.setRunId(runId);
         client->requireModelAvailable();  // throws ConfigError if the account has no such model
         std::cout << "model check:          " << model << " is in the account's model list\n";
-        strategy = std::make_unique<LLMStrategy>(*client);
+        retrying = std::make_unique<FormatRetryClient>(*client, config.formatRetries);  // tool_use_failed: resend
+        strategy = std::make_unique<LLMStrategy>(*retrying);
     } else {
         strategy = std::make_unique<ScriptedStrategy>(scenario.script());
     }
