@@ -29,7 +29,7 @@ jobs:
       GROQ_API_KEY_SANDBOX: ""   # deliberately empty: nothing in CI may reach the API
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install Ninja and OpenSSL (Ubuntu)
         if: runner.os == 'Linux'
