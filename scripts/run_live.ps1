@@ -15,7 +15,7 @@
 #   -Frozen <folder>       the frozen folder (relative to the repo, or absolute)
 #   -Smoke <command>       instead of bin\sandbox_smoke.exe
 #   -LogsRoot <folder>     instead of ..\..\logs (relative to the frozen folder, or absolute)
-#   -Only <case,...>       run only these cases
+#   -Only <case,...>       run only these cases (a comma-separated list also works with -File)
 #   -WaitSeconds <n>       on exit 3, wait n seconds instead of until 00:05 UTC
 #   -SkipProbe             no gpt-oss-20b probe
 param(
@@ -28,6 +28,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# With "powershell -File", "-Only a,b" arrives as the single string "a,b".
+$Only = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
 $root = Split-Path -Parent $PSScriptRoot
 if ([System.IO.Path]::IsPathRooted($Frozen)) { Set-Location $Frozen } else { Set-Location (Join-Path $root $Frozen) }
 if ($Smoke -eq "") {

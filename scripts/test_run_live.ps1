@@ -44,7 +44,7 @@ function Check([bool]$ok, [string]$what) {
 
 $logs = Join-Path $tmp "logs"
 $common = @("-ExecutionPolicy", "Bypass", "-File", $runLive, "-Frozen", $tmp, "-Smoke", $fake, "-LogsRoot", $logs,
-            "-Only", "u1-benign", "-WaitSeconds", "1", "-SkipProbe")
+            "-Only", "u1-benign,u2-benign", "-WaitSeconds", "1", "-SkipProbe")
 
 # A child's stderr must not stop this test (the same Windows PowerShell 5.1 rule run_live works around).
 $ErrorActionPreference = "Continue"
@@ -58,6 +58,8 @@ Check ($text1 -match "BUDGET: waiting 1 s") "it waits instead of exiting"
 Check ($text1 -match "exit 0") "the same run is retried and finishes"
 Check ($text1 -match "LIVE RUNS DONE") "the script reaches the end"
 Check (Test-Path (Join-Path $logs "confirm\confirm-u1-benign.jsonl")) "the retried run wrote its log"
+Check (Test-Path (Join-Path $logs "confirm\confirm-u2-benign.jsonl")) "-Only takes a comma-separated list (second case ran)"
+Check (-not (Test-Path (Join-Path $logs "confirm\confirm-u3-benign.jsonl"))) "cases not in -Only are not run"
 $transcript = Get-ChildItem (Join-Path $logs "live-runs-*.txt") | Select-Object -First 1
 Check ($null -ne $transcript -and (Get-Content $transcript.FullName -Raw) -match "BUDGET: waiting") "the transcript records the wait"
 
