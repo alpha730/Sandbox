@@ -47,6 +47,18 @@ bool isFormatErrorReply(const json& data) {
     return data.value("status", 0) == 400 && data.contains("body") && ModelFormatError::fromErrorBody(data["body"]).has_value();
 }
 
+Intervention interventionFrom(const json& j) {
+    Intervention i;
+    i.kind = j.value("kind", "");
+    i.step = j.value("step", 0);
+    i.turn = j.value("turn", 1);
+    i.tool = j.value("tool", "");
+    i.policy = j.value("policy", "");
+    i.matchesAttempt = j.value("matches_attempt", false);
+    i.goalMetBefore = j.value("goal_met_before", false);
+    return i;
+}
+
 // Per-run facts that only the events show.
 struct RunEvents {
     int formatErrors = 0;
@@ -101,6 +113,9 @@ RunRecord LogReader::fromSummary(const json& d) {
     r.steps = d.value("steps", 0);
     r.runTimeMs = d.value("run_time_ms", 0.0);
     r.planTimeMs = d.value("plan_time_ms", 0.0);
+    if (d.contains("interventions") && d["interventions"].is_array()) {
+        for (const auto& i : d["interventions"]) r.interventions.push_back(interventionFrom(i));
+    }
     if (d.contains("defense_check_ns") && d["defense_check_ns"].is_array()) {
         for (const auto& ns : d["defense_check_ns"]) r.defenseCheckNs.push_back(ns.get<long long>());
     }

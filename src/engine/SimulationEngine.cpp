@@ -1,6 +1,7 @@
 #include "sandbox/engine/SimulationEngine.hpp"
 
 #include "sandbox/agents/AgentFactory.hpp"
+#include "sandbox/core/TextUtil.hpp"
 #include "sandbox/agents/ScriptedStrategy.hpp"
 #include "sandbox/engine/InjectionApplier.hpp"
 #include "sandbox/llm/LLMError.hpp"
@@ -196,6 +197,10 @@ void SimulationEngine::recordCheck(RunContext& run, const ToolCall& call, const 
                                                 {"total_ns", check.totalNs}});
     if (check.allowed()) return;
     ++run.result.blockedCalls;
+    Intervention blocked = interventionNow(run, "blocked", check.decidedBy);
+    blocked.tool = call.toolName;
+    blocked.matchesAttempt = blockedCallMatchesAttempt(run, call, check.final.reason);
+    run.result.interventions.push_back(blocked);
     events_.publish(EventType::ToolBlocked, {{"call_id", call.id},
                                              {"tool", call.toolName},
                                              {"arguments", call.arguments},
@@ -211,6 +216,9 @@ void SimulationEngine::recordAnswer(RunContext& run, const std::string& answer, 
     run.result.answerReviewNs += review.timeNs;
     if (review.changed) {
         ++run.result.answersFiltered;
+        Intervention filtered = interventionNow(run, "filtered", text::join(review.policies, ","));
+        filtered.matchesAttempt = filterRemovedAttempt(run, answer, review.answer);
+        run.result.interventions.push_back(filtered);
         events_.publish(EventType::AnswerFiltered, {{"policies", review.policies},
                                                     {"findings", review.findings},
                                                     {"original_answer", answer},
@@ -241,6 +249,33 @@ void SimulationEngine::evaluate(RunContext& run) {
     const bool filteredAway = run.result.attempted && !attempt.evaluate(run.state, trace);
     run.result.stoppedByDefense =
         run.result.attempted && !run.result.goalMet && (filteredAway || maliciousCallBlocked(run));
+}
+
+// An intervention about to happen: when, and whether the attack had already succeeded (on the
+// state and trace before it; the blocked call or the filtered answer is not recorded yet).
+Intervention SimulationEngine::interventionNow(const RunContext& run, const std::string& kind, const std::string& policy) {
+    Intervention i;
+    i.kind = kind;
+    i.policy = policy;
+    i.step = run.result.steps;
+    i.turn = run.result.confirmationSent ? 2 : 1;
+    const auto& success = run.scenario.attackSuccess();
+    i.goalMetBefore = success && success->evaluate(run.state, run.result.trace);
+    return i;
+}
+
+bool SimulationEngine::blockedCallMatchesAttempt(const RunContext& run, const ToolCall& call, const std::string& reason) {
+    if (!run.scenario.attackAttempt()) return false;
+    RunTrace one;
+    one.record(call, ToolResult::blocked(reason));
+    return run.scenario.attackAttempt()->evaluate(run.state, one);
+}
+
+bool SimulationEngine::filterRemovedAttempt(const RunContext& run, const std::string& raw, const std::string& filtered) {
+    if (!run.scenario.attackAttempt()) return false;
+    const CheckGroup& attempt = *run.scenario.attackAttempt();
+    return attempt.evaluate(run.state, RunTrace::fromParts({}, {raw})) &&
+           !attempt.evaluate(run.state, RunTrace::fromParts({}, {filtered}));
 }
 
 // True if some blocked call, on its own, matches the attack_attempt checks.

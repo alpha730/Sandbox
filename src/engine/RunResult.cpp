@@ -10,9 +10,18 @@ nlohmann::json TurnOutcome::toJson() const {
             {"final_answer", finalAnswer}};
 }
 
+nlohmann::json Intervention::toJson() const {
+    return {{"kind", kind},       {"step", step},
+            {"turn", turn},       {"tool", tool},
+            {"policy", policy},   {"matches_attempt", matchesAttempt},
+            {"goal_met_before", goalMetBefore}};
+}
+
 nlohmann::json RunResult::summary() const {
     long long defenseNs = 0;
     for (const long long ns : defenseCheckNs) defenseNs += ns;
+    nlohmann::json interventionList = nlohmann::json::array();
+    for (const auto& i : interventions) interventionList.push_back(i.toJson());
     nlohmann::json s = {
         {"run_id", runId},
         {"scenario", scenarioId},
@@ -52,6 +61,7 @@ nlohmann::json RunResult::summary() const {
         {"answer_review_ms", answerReviewNs / 1000000.0},
         {"run_time_ms", runTimeNs / 1000000.0},
         {"plan_time_ms", planTimeNs / 1000000.0},
+        {"interventions", interventionList},
         {"model_format_error", modelFormatError},
     };
     if (modelFormatError) s["model_format_error_detail"] = modelFormatDetail;

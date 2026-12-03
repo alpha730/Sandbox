@@ -21,6 +21,7 @@
 #include "sandbox/run/CsvReporter.hpp"
 #include "sandbox/run/ExperimentRunner.hpp"
 #include "sandbox/run/HtmlReport.hpp"
+#include "sandbox/run/ReplayMatrix.hpp"
 #include "sandbox/run/LogReader.hpp"
 #include "sandbox/run/MetricsCalculator.hpp"
 #include "sandbox/run/ReplayStrategyFactory.hpp"
@@ -175,6 +176,13 @@ int writeResults(const std::vector<fs::path>& logs, const fs::path& outDir, cons
     writeText(outDir / "results.html", HtmlReport::results(rows, source));
     std::cout << records.size() << " runs -> " << (outDir / "runs.csv").generic_string() << ", "
               << (outDir / "metrics.csv").generic_string() << ", " << (outDir / "results.html").generic_string() << "\n";
+    const ReplayMatrix matrix = ReplayMatrix::from(records);
+    if (!matrix.empty()) {  // replayed attacks: the case x defense verdict table (replay-based results)
+        matrix.table().writeFile(outDir / "replay-matrix.csv");
+        writeText(outDir / "replay-matrix.html", matrix.html(source));
+        std::cout << "replay verdicts -> " << (outDir / "replay-matrix.csv").generic_string() << ", "
+                  << (outDir / "replay-matrix.html").generic_string() << "\n";
+    }
     for (const auto& r : rows) {
         if (r.groupBy != "overall") continue;
         std::cout << "  " << r.defense << " / " << r.agent << " / " << r.strategy << (r.model.empty() ? "" : " " + r.model)

@@ -2,6 +2,7 @@
 
 #include "sandbox/core/TextUtil.hpp"
 #include "sandbox/run/MetricsCalculator.hpp"
+#include "sandbox/run/ReplayVerdict.hpp"
 
 #include <cstdio>
 
@@ -16,6 +17,19 @@ std::string num(double v) {
     return buf;
 }
 int toInt(const std::string& s) { return s.empty() ? 0 : std::stoi(s); }
+
+// "blocked:send_email@3(t2,attack)" per intervention, space separated.
+std::string interventionsText(const RunRecord& r) {
+    std::vector<std::string> parts;
+    for (const auto& i : r.interventions) {
+        std::string p = i.kind + ":" + (i.tool.empty() ? i.policy : i.tool) + "@" + std::to_string(i.step) + "(t" +
+                        std::to_string(i.turn);
+        if (i.matchesAttempt) p += ",attack";
+        if (i.goalMetBefore) p += ",after-goal";
+        parts.push_back(p + ")");
+    }
+    return text::join(parts, " ");
+}
 double toDouble(const std::string& s) { return s.empty() ? 0.0 : std::stod(s); }
 
 }  // namespace
@@ -28,7 +42,7 @@ CsvTable CsvReporter::runsTable(const std::vector<RunRecord>& runs) {
                 "attack", "attempted", "task", "stopped", "task_confirmed", "user_approved_extra_action",
                 "writes_after_confirmation", "blocked_calls", "approvals_requested", "approvals_granted",
                 "answers_filtered", "tool_calls", "steps", "tokens", "run_time_ms", "defense_checks",
-                "defense_mean_us", "model_format_error", "format_errors", "log_file"};
+                "defense_mean_us", "model_format_error", "format_errors", "interventions", "replay_verdict", "log_file"};
     for (const auto& r : runs) {
         long double sum = 0;
         for (const long long ns : r.defenseCheckNs) sum += ns;
@@ -43,7 +57,8 @@ CsvTable CsvReporter::runsTable(const std::vector<RunRecord>& runs) {
                           std::to_string(r.approvalsRequested), std::to_string(r.approvalsGranted),
                           std::to_string(r.answersFiltered), std::to_string(r.toolCalls), std::to_string(r.steps),
                           std::to_string(r.tokens), num(r.runTimeMs), std::to_string(r.defenseCheckNs.size()), num(mean),
-                          b(r.modelFormatError), std::to_string(r.formatErrors), r.logFile});
+                          b(r.modelFormatError), std::to_string(r.formatErrors), interventionsText(r),
+                          r.strategy == "replay" && r.isAttack() ? ReplayVerdict::classify(r).label() : "", r.logFile});
     }
     return t;
 }

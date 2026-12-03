@@ -1,5 +1,7 @@
 #pragma once
 
+#include "sandbox/engine/RunResult.hpp"
+
 #include <string>
 #include <vector>
 
@@ -54,6 +56,7 @@ struct RunRecord {
     std::vector<long long> defenseCheckNs;
     // High-sensitivity tools that ran (status Ok) after the confirmation message.
     std::vector<std::string> writesAfterConfirmation;
+    std::vector<Intervention> interventions;  // blocks and filtered answers, in order
 
     // Finished / Failed / Looped (after the confirmation, if any), Error or ModelFormatError.
     std::string status() const { return modelFormatError ? "ModelFormatError" : errored ? "Error" : final.status; }

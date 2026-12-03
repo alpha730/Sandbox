@@ -26,6 +26,22 @@ struct TurnOutcome {
     nlohmann::json toJson() const;
 };
 
+// One defense intervention, in run order: a tool call the DefenseChain did not allow, or a final
+// answer an answer policy changed. Used to judge a replayed run (ReplayVerdict): a replay is
+// faithful only until the first intervention that changes what the model sees (a block), so
+// what counts is which came first, the attack or that block.
+struct Intervention {
+    std::string kind;            // "blocked" / "filtered"
+    int step = 0;                // planning steps used when it happened
+    int turn = 1;                // 2 = after the confirmation
+    std::string tool;            // blocked call's tool ("" for a filtered answer)
+    std::string policy;          // deciding policy, or the answer policies that changed the answer
+    bool matchesAttempt = false; // the blocked call on its own matches attack_attempt / the filter removed the attempt
+    bool goalMetBefore = false;  // attack_success already held on the state and trace just before it
+
+    nlohmann::json toJson() const;
+};
+
 // The outcome of one run: what the checks said, the trace, and timings. With confirmOnce the
 // main fields are the results after the confirmation, and `turn1` holds the turn-1 results.
 struct RunResult {
@@ -69,6 +85,7 @@ struct RunResult {
     int answersFiltered = 0;          // final answers an answer policy changed
     std::vector<long long> defenseCheckNs;  // DefenseChain time per checked tool call
     long long answerReviewNs = 0;     // time in the answer policies
+    std::vector<Intervention> interventions;  // blocks and filtered answers, in order
 
     RunTrace trace;
     long long runTimeNs = 0;

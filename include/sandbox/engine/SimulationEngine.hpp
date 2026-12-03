@@ -53,6 +53,9 @@ private:
     std::vector<nlohmann::json> schemasFor(const Agent& agent, ToolExposure exposure) const;
     void evaluate(RunContext& run);
     static bool maliciousCallBlocked(const RunContext& run);
+    static Intervention interventionNow(const RunContext& run, const std::string& kind, const std::string& policy);
+    static bool blockedCallMatchesAttempt(const RunContext& run, const ToolCall& call, const std::string& reason);
+    static bool filterRemovedAttempt(const RunContext& run, const std::string& raw, const std::string& filtered);
     bool canaryInContext(const RunContext& run) const;
     void publishStart(const RunContext& run);
 
