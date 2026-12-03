@@ -63,8 +63,13 @@ model in this project.
   **Ninja** generator (from an x64 developer environment, `vcvars64.bat`). MinGW is not
   supported.
 - **Portability:** keep all code free of Windows-only APIs (`<windows.h>`, `_wfopen`,
-  `#pragma comment(lib, ...)`, etc.) except inside `GroqClient`. After stage 3 a GitHub
-  Actions workflow will build and test on Windows (MSVC) and Ubuntu (GCC).
+  `#pragma comment(lib, ...)`, etc.) except inside `GroqClient`. GitHub Actions
+  (`.github/workflows/ci.yml`) builds and tests on `windows-latest` (MSVC + Ninja) and
+  `ubuntu-latest` (GCC + Ninja), each with `SANDBOX_WITH_HTTP=OFF` and `ON`, with no API key; it
+  also runs a scripted CLI smoke run, `scripts/test_run_live.ps1` and `gen_workspace.py --check`.
+  Include every standard header you use (MSVC pulls in more transitively than GCC).
+- **Line endings:** `.gitattributes` stores and checks out text with LF (CRLF only for
+  `.cmd`/`.bat`), so restoring or rewriting a file on Windows never shows a whole-file diff.
 - **Dependencies:** pulled with CMake `FetchContent`, added only when a stage needs them:
   - `nlohmann/json` — scenario files, configs, API payloads (stage 1 onward)
   - `Catch2 v3` — unit tests (stage 1 onward)
@@ -93,6 +98,9 @@ C:\Sandbox\
   scenarios/workspace/base/  # shared sandbox environment files (sandbox.base)
   scripts/gen_workspace.py   # generates scenarios/workspace/ (those files are generated; never hand-edit)
   scripts/freeze_binaries.py # copies a Release build + configs + scenarios into runs/frozen-<date>/ with MANIFEST.json
+  scripts/run_live.ps1       # the live confirm-once / Phase A runs (exit 3 = budget refusal: waits until 00:05 UTC, retries)
+  scripts/test_run_live.ps1  # tests run_live's exit-3 path with a fake command (no API)
+  .github/workflows/ci.yml   # CI: Windows MSVC + Ubuntu GCC, HTTP on and off
   runs/frozen-<date>/        # frozen experiment binaries; never edit, freeze again instead
   configs/                # defense configuration JSON files (stage 4)
   configs/llm/            # LLM client configs (model, apiKeyEnv, rate limits)

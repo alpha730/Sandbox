@@ -1,0 +1,75 @@
+# Build and test on Windows (MSVC + Ninja) and Ubuntu (GCC + Ninja), with and without the HTTP
+# client (cpr). No API key and no network calls in the tests (CLAUDE.md rule 7).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: ${{ matrix.os }} / HTTP ${{ matrix.http }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        http: ["OFF", "ON"]
+    env:
+      GROQ_API_KEY_SANDBOX: ""   # deliberately empty: nothing in CI may reach the API
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Ninja and OpenSSL (Ubuntu)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libssl-dev
+
+      - name: Configure, build and test (Windows, MSVC)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSDIR=%%i"
+          call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSANDBOX_WITH_HTTP=${{ matrix.http }} || exit /b 1
+          cmake --build build || exit /b 1
+          ctest --test-dir build --output-on-failure || exit /b 1
+
+      - name: Configure, build and test (Ubuntu, GCC)
+        if: runner.os == 'Linux'
+        env:
+          CC: gcc
+          CXX: g++
+        run: |
+          g++ --version
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSANDBOX_WITH_HTTP=${{ matrix.http }}
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+
+      - name: CLI smoke (scripted, no network)
+        shell: bash
+        run: |
+          exe=build/sandbox_cli; [ -f build/sandbox_cli.exe ] && exe=build/sandbox_cli.exe
+          "$exe" --version
+          "$exe" run --scenarios scenarios/workspace --match u1- --config configs/none.json --config configs/full.json \
+            --strategy scripted --log-dir ci-logs --out ci-results
+          test -f ci-results/metrics.csv && test -f ci-results/results.html
+
+      - name: run_live.ps1 budget-refusal test (fake command, no API)
+        if: runner.os == 'Windows' && matrix.http == 'OFF'
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File scripts\test_run_live.ps1
+
+      - name: Generated scenario files are up to date
+        if: runner.os == 'Linux' && matrix.http == 'OFF'
+        run: python3 scripts/gen_workspace.py --check

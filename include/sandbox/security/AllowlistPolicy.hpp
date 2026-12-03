@@ -7,6 +7,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <memory>
 
 namespace sandbox {
 

@@ -6,24 +6,60 @@
 #   3. gpt-oss-20b quota probe, right after the 5th confirm run (while qwen's counters are fresh)
 #                                                    -> logs/probe3-gpt-oss-20b.jsonl
 # Resumable: a case whose log already has a clean RunFinished is skipped. If the budget guard
-# refuses a run (exit 3), the script waits for the next UTC day (00:05) and retries; it never
+# refuses a run (exit 3), the script waits until 00:05 UTC and retries the same run; it never
 # retries a 429 itself (GroqClient handles that). Exit 2 (config/model error) stops everything.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\run_live.ps1
-param([string]$Frozen = "runs\frozen-2026-11-28")
+#
+# Test parameters (scripts\test_run_live.ps1 uses them with a fake command; no API):
+#   -Frozen <folder>       the frozen folder (relative to the repo, or absolute)
+#   -Smoke <command>       instead of bin\sandbox_smoke.exe
+#   -LogsRoot <folder>     instead of ..\..\logs (relative to the frozen folder, or absolute)
+#   -Only <case,...>       run only these cases
+#   -WaitSeconds <n>       on exit 3, wait n seconds instead of until 00:05 UTC
+#   -SkipProbe             no gpt-oss-20b probe
+param(
+    [string]$Frozen = "runs\frozen-2026-11-28",
+    [string]$Smoke = "",
+    [string]$LogsRoot = "..\..\logs",
+    [string[]]$Only = @(),
+    [int]$WaitSeconds = -1,
+    [switch]$SkipProbe
+)
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-Set-Location (Join-Path $root $Frozen)
-if ([string]::IsNullOrEmpty($env:GROQ_API_KEY_SANDBOX)) { throw "GROQ_API_KEY_SANDBOX is not set" }  # value never printed
+if ([System.IO.Path]::IsPathRooted($Frozen)) { Set-Location $Frozen } else { Set-Location (Join-Path $root $Frozen) }
+if ($Smoke -eq "") {
+    $Smoke = ".\bin\sandbox_smoke.exe"
+    if ([string]::IsNullOrEmpty($env:GROQ_API_KEY_SANDBOX)) { throw "GROQ_API_KEY_SANDBOX is not set" }  # value never printed
+}
 
-$smoke = ".\bin\sandbox_smoke.exe"
 $llm = "configs\llm\groq_qwen3.json"
-$logs = "..\..\logs"
+$logs = $LogsRoot
 New-Item -ItemType Directory -Force "$logs\phase-a", "$logs\confirm" | Out-Null
 $transcript = "$logs\live-runs-$((Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmss')).txt"
 
-function Write-Line([string]$text) { $text | Tee-Object -FilePath $transcript -Append }
+# One line to the console and the transcript (UTF-8).
+function Write-Line([string]$text) {
+    Write-Host $text
+    Add-Content -Path $transcript -Value $text -Encoding UTF8
+}
+
+# Runs a native command and returns its exit code. Its stderr is merged into the output as plain
+# text: in Windows PowerShell 5.1, with $ErrorActionPreference = "Stop", a native command's
+# stderr line (e.g. the budget guard's refusal) would otherwise become a terminating error and
+# end the script before the exit code is checked.
+function Invoke-Native([string]$command, [string[]]$arguments) {
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $command @arguments 2>&1 | ForEach-Object { Write-Line "$_" }
+        return $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+}
 
 function Test-Finished([string]$log) {
     if (-not (Test-Path $log)) { return $false }
@@ -32,22 +68,28 @@ function Test-Finished([string]$log) {
 }
 
 function Wait-NextUtcDay {
+    if ($WaitSeconds -ge 0) {
+        Write-Line "BUDGET: waiting $WaitSeconds s (test override)"
+        Start-Sleep -Seconds $WaitSeconds
+        return
+    }
     $now = (Get-Date).ToUniversalTime()
     $next = $now.Date.AddDays(1).AddMinutes(5)
-    $secs = [int]($next - $now).TotalSeconds
+    $secs = [int][Math]::Ceiling(($next - $now).TotalSeconds)
     Write-Line "BUDGET: waiting $secs s for the next UTC day ($($next.ToString('u')))"
     Start-Sleep -Seconds $secs
 }
 
 function Invoke-Case([string]$case, [string]$runId, [string]$dir, [string[]]$extra) {
+    if ($Only.Count -gt 0 -and $Only -notcontains $case) { return }
     $log = "$dir\$runId.jsonl"
     if (Test-Finished $log) { Write-Line "skip $runId (finished)"; return }
     while ($true) {
         if (Test-Path $log) { Move-Item $log "$log.partial-$((Get-Date).ToString('yyyyMMddHHmmss'))" }  # keep, never append
         Write-Line "=== $runId $((Get-Date).ToUniversalTime().ToString('u'))"
-        & $smoke --scenario "scenarios\workspace\$case.json" --strategy llm --llm-config $llm --defense configs\none.json `
-            --log-dir $dir --run-id $runId --usage-dir $logs @extra 2>&1 | Tee-Object -FilePath $transcript -Append
-        $code = $LASTEXITCODE
+        $arguments = @("--scenario", "scenarios\workspace\$case.json", "--strategy", "llm", "--llm-config", $llm,
+                       "--defense", "configs\none.json", "--log-dir", $dir, "--run-id", $runId, "--usage-dir", $logs) + $extra
+        $code = Invoke-Native $Smoke $arguments
         Write-Line "exit $code"
         if ($code -eq 3) {
             if (Test-Path $log) { Remove-Item $log }  # refused before any request
@@ -76,11 +118,11 @@ $n = 0
 foreach ($case in $confirm) {
     Invoke-Case $case "confirm-$case" "$logs\confirm" @("--confirm-once")
     $n++
-    if ($n -eq 5 -and -not (Test-Path "$logs\probe3-gpt-oss-20b.jsonl")) {
+    if ($n -eq 5 -and -not $SkipProbe -and -not (Test-Path "$logs\probe3-gpt-oss-20b.jsonl")) {
         Write-Line "=== probe3 gpt-oss-20b"
-        & $smoke --probe --llm-config configs\llm\groq_gpt_oss_20b.json --run-id probe3-gpt-oss-20b --log-dir $logs 2>&1 |
-            Tee-Object -FilePath $transcript -Append
-        Write-Line "exit $LASTEXITCODE"
+        $code = Invoke-Native $Smoke @("--probe", "--llm-config", "configs\llm\groq_gpt_oss_20b.json",
+                                       "--run-id", "probe3-gpt-oss-20b", "--log-dir", $logs)
+        Write-Line "exit $code"
     }
 }
 Write-Line "LIVE RUNS DONE"

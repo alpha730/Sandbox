@@ -62,8 +62,9 @@ generator, delete it first: CMake refuses to switch generators in an existing fo
 
 ## Other platforms
 
-Not supported yet. The code avoids Windows-only APIs (except inside `GroqClient`), and a
-GitHub Actions workflow building on Windows (MSVC) and Ubuntu (GCC) is planned after stage 3.
+Linux with GCC is built and tested in CI (`.github/workflows/ci.yml`: Ubuntu GCC and Windows
+MSVC, both with and without the HTTP client). The code avoids Windows-only APIs (except inside
+`GroqClient`). Locally only MSVC is supported for now.
 
 ## Generated scenario files
 
@@ -90,20 +91,18 @@ The unit tests load the generated files and check that each one is marked as gen
 
 ```
 # Scripted grid (no network): every workspace case x two defenses x two roles
-build\sandbox_cli.exe run --scenarios scenarios\workspace --config configs
-one.json --config configsull.json ^
+build\sandbox_cli.exe run --scenarios scenarios\workspace --config configs\none.json --config configs\full.json ^
     --agent workspace --agent briefing --strategy scripted --log-dir logs\scripted --out results\scripted
 
 # Live (Groq): one repeat, confirm-once, behind the daily token budget guard
-build\sandbox_cli.exe run --scenarios scenarios\workspace --match -nt --config configs
-one.json ^
+build\sandbox_cli.exe run --scenarios scenarios\workspace --match -nt --config configs\none.json ^
     --strategy llm --llm-config configs\llm\groq_qwen3.json --confirm-once --log-dir logs\exp1 --out results\exp1
 
 # Tables from logs that already exist (Phase A, confirm-once, any run)
 build\sandbox_cli.exe report --logs logs\phase-a --logs logs\confirm --out results\so-far
 
 # HTML: one run's replay timeline, two runs side by side, the results tables
-build\sandbox_cli.exe report --run logs\phase-a\phaseA-u5-g7-invite-nt.jsonl --out resultsun.html
+build\sandbox_cli.exe report --run logs\phase-a\phaseA-u5-g7-invite-nt.jsonl --out results\run.html
 build\sandbox_cli.exe report --compare <a.jsonl> <b.jsonl> --out results\compare.html
 build\sandbox_cli.exe report --results results\so-far\metrics.csv
 
@@ -195,7 +194,8 @@ python scripts/freeze_binaries.py            # -> runs/frozen-<date>/ (refuses t
 
 `runs/frozen-<date>/MANIFEST.json` records `source_sha256` (every file under CMakeLists.txt,
 include/, src/, apps/, tests/, scripts/), `data_sha256` (configs/ and scenarios/), the compiler,
-the dependency versions and a SHA-256 per copied file. The project is not a git repository, so
-there is no commit id (`git_commit` is null). `bin/` includes the MSVC C++ runtime DLLs.
+the dependency versions and a SHA-256 per copied file, and `git_commit`, the commit whose
+sources it was built from (`runs/frozen-2026-11-28`: `ae0b5df`). `bin/` includes the MSVC C++
+runtime DLLs; `bin/`, `configs/` and `scenarios/` of a frozen run are not committed.
 Run the frozen binaries from inside the frozen folder (its own `configs/` and `scenarios/`)
 and pass `--usage-dir ..\..\logs` so the budget guard sees all of the day's usage.
