@@ -326,9 +326,11 @@ if(SANDBOX_BUILD_TESTS)
         tests/test_replay_verdict.cpp
         tests/test_request_pacer.cpp
         tests/test_viewer.cpp
+        tests/test_serve.cpp
     )
-    # Tests link sandbox_core only: never cpr, never the network (CLAUDE.md rule 7).
-    target_link_libraries(sandbox_tests PRIVATE sandbox_core sandbox_warnings Catch2::Catch2WithMain)
+    # Tests link sandbox_core and sandbox_serve: never cpr, never the network (CLAUDE.md rule 7);
+    # the control panel's classes are tested without opening sockets.
+    target_link_libraries(sandbox_tests PRIVATE sandbox_core sandbox_serve sandbox_warnings Catch2::Catch2WithMain)
     target_compile_definitions(sandbox_tests PRIVATE
         SANDBOX_SCENARIO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenarios"
         SANDBOX_CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/configs")
