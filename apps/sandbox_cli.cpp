@@ -13,6 +13,7 @@
 //   sandbox_cli viewer --log <log.jsonl>... [--title <log>=<text>] [--story <log>=<text>] [--pair <logA>,<logB>]
 //                      [--out results/viewer/index.html]                Agent Run Viewer, one HTML file
 //   sandbox_cli viewer --preset showcase [--out results/viewer/index.html]
+//   sandbox_cli serve [--port 8080] [--llm-config ...] [--usage-dir logs] [--no-live]   live control panel, 127.0.0.1 only
 //
 // Exit codes: 0 ok, 1 some runs errored, 2 bad arguments or configuration.
 
@@ -31,15 +32,27 @@
 #include "sandbox/run/ReplayStrategyFactory.hpp"
 #include "sandbox/run/ScriptedStrategyFactory.hpp"
 #include "sandbox/security/DefenseConfig.hpp"
+#include "sandbox/llm/FormatRetryClient.hpp"
+#include "sandbox/run/TokenBudgetGate.hpp"
+#include "sandbox/serve/ApiRouter.hpp"
+#include "sandbox/serve/BudgetMonitor.hpp"
+#include "sandbox/serve/HttpServer.hpp"
+#include "sandbox/serve/LivePage.hpp"
+#include "sandbox/serve/LiveRunGuard.hpp"
+#include "sandbox/serve/RecentApiActivity.hpp"
+#include "sandbox/serve/RunController.hpp"
+#include "sandbox/serve/ServeCatalog.hpp"
 
 #ifdef SANDBOX_HAS_HTTP
 #include "sandbox/llm/GroqClient.hpp"
-#include "sandbox/llm/FormatRetryClient.hpp"
 #include "sandbox/run/ClientStrategyFactory.hpp"
-#include "sandbox/run/TokenBudgetGate.hpp"
 #endif
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <csignal>
+#include <thread>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -68,7 +81,7 @@ public:
     Args(int argc, char* argv[]) {
         if (argc < 2) throw UsageError("missing command");
         command = argv[1];
-        static const std::set<std::string> switches = {"--confirm-once"};
+        static const std::set<std::string> switches = {"--confirm-once", "--no-live"};
         for (int i = 2; i < argc; ++i) {
             const std::string flag = argv[i];
             if (flag.rfind("--", 0) != 0) throw UsageError("unexpected argument '" + flag + "'");
@@ -126,7 +139,10 @@ void printUsage() {
                  "  viewer --log <log.jsonl>... [--title <log>=<text>] [--story <log>=<text>] [--pair <logA>,<logB>]\n"
                  "      [--metrics <metrics.csv>] [--replay-matrix <replay-matrix.csv>] [--scenarios scenarios]\n"
                  "      [--template <viewer.html>] [--out results/viewer/index.html]\n"
-                 "  viewer --preset showcase [--root .] [--out results/viewer/index.html]\n";
+                 "  viewer --preset showcase [--root .] [--out results/viewer/index.html]\n"
+                 "  serve [--port 8080] [--llm-config configs/llm/groq_qwen3.json] [--usage-dir logs] [--log-dir logs/ui]\n"
+                 "      [--scenarios scenarios/workspace] [--configs configs] [--replay <log folder>...] [--no-live]\n"
+                 "      live control panel on http://127.0.0.1:<port>/ (docs/live-viewer.md)\n";
 }
 
 // A file, or a folder and its sub-folders one level down (scenarios/ holds the generic fixtures
@@ -405,6 +421,111 @@ int viewer(const Args& args) {
     return 0;
 }
 
+// ---------------------------------------------------------------- serve (live control panel)
+
+std::atomic<bool> g_interrupted{false};
+extern "C" void onInterrupt(int) { g_interrupted = true; }  // only sets a flag (async-signal-safe)
+
+int portOf(const Args& args) {
+    const std::string v = args.get("--port", "8080");
+    if (v.empty() || v.size() > 5 || v.find_first_not_of("0123456789") != std::string::npos) throw UsageError("--port must be 1-65535");
+    const int port = std::stoi(v);
+    if (port < 1 || port > 65535) throw UsageError("--port must be 1-65535");
+    return port;
+}
+
+std::vector<fs::path> replayFolders(const Args& args) {
+    std::vector<fs::path> out;
+    const auto given = args.all("--replay");
+    for (const auto& f : given.empty() ? std::vector<std::string>{"logs/phase-a", "logs/confirm"} : given) {
+        if (fs::exists(f)) out.emplace_back(f);
+    }
+    return out;
+}
+
+// The live model, if this build and the environment allow it. The API key is read by GroqClient
+// only and stays inside it.
+struct LiveSetup {
+    EventBus bus;
+#ifdef SANDBOX_HAS_HTTP
+    std::unique_ptr<GroqClient> groq;
+#endif
+    std::unique_ptr<FormatRetryClient> retrying;
+    LiveBackend backend;
+};
+
+void setUpLive(LiveSetup& live, const LLMConfig& config, bool disabled) {
+    live.backend.config = config;
+    if (disabled) {
+        live.backend.unavailable = "the server was started with --no-live";
+        return;
+    }
+#ifdef SANDBOX_HAS_HTTP
+    try {
+        live.groq = std::make_unique<GroqClient>(config, &live.bus);  // throws if the key variable is missing; never prints it
+        live.retrying = std::make_unique<FormatRetryClient>(*live.groq, config.formatRetries);
+        live.backend.client = live.retrying.get();
+        live.backend.events = &live.bus;
+        GroqClient* groq = live.groq.get();
+        live.backend.checkModel = [groq] { groq->requireModelAvailable(); };
+    } catch (const ConfigError& e) {
+        live.backend.unavailable = e.what();
+    }
+#else
+    live.backend.unavailable = "this build has no HTTP client (SANDBOX_WITH_HTTP=OFF)";
+#endif
+}
+
+int serve(const Args& args) {
+    const int port = portOf(args);
+    const fs::path usageDir = args.get("--usage-dir", "logs");
+    const fs::path llmConfig = args.get("--llm-config", "configs/llm/groq_qwen3.json");
+    const LLMConfig config = fs::exists(llmConfig) ? LLMConfig::loadFile(llmConfig) : LLMConfig{};
+    ServeCatalog catalog(ServeCatalog::loadScenarios(args.get("--scenarios", "scenarios/workspace")),
+                         ServeCatalog::loadDefenses(args.get("--configs", "configs")));
+    catalog.findRecordings(replayFolders(args));
+
+    LiveSetup live;
+    setUpLive(live, config, args.has("--no-live"));
+    const auto now = [] { return std::chrono::system_clock::now(); };
+    const RecentApiActivity activity(usageDir, std::chrono::seconds(120));
+    RunHistory history;
+    TokenBudgetGate gate(config, usageDir);
+    LiveRunGuard guard(gate, [&] { return activity.newestRequest(history.logFiles()); }, now);
+    RunController controller(catalog, history, {args.get("--log-dir", "logs/ui"), std::chrono::milliseconds(1200), &live.backend, &guard});
+    BudgetMonitor budget(config, usageDir, activity, now);
+    const ApiRouter router({catalog, controller, history, budget, &live.backend, port, LivePage::html()});
+    HttpServer server(router, port);
+
+    std::signal(SIGINT, onInterrupt);
+    std::signal(SIGTERM, onInterrupt);
+#ifdef SIGBREAK
+    std::signal(SIGBREAK, onInterrupt);  // Ctrl+Break in a Windows console
+#endif
+    std::atomic<bool> done{false};
+    std::thread watcher([&] {
+        while (!done && !g_interrupted) std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        if (g_interrupted) std::cout << "\nstopping: ending the active run and closing the server...\n";
+        controller.shutdown();
+        server.stop();
+    });
+    std::cout << "Agent Run Viewer live control panel: http://" << HttpServer::kHost << ":" << port << "/  (Ctrl+C to stop)\n"
+              << "  scenarios " << catalog.scenarios().size() << ", replay folders " << replayFolders(args).size()
+              << ", UI run logs in " << args.get("--log-dir", "logs/ui") << "\n"
+              << "  live mode: " << (live.backend.available() ? "on (" + config.model + ", budget guard and 2-minute quiet check)"
+                                                                 : "off: " + live.backend.unavailable)
+              << std::endl;
+    const bool served = server.run();
+    done = true;
+    watcher.join();
+    if (!served && !g_interrupted) {
+        std::cerr << "error: cannot listen on " << HttpServer::kHost << ":" << port << " (is it in use?)\n";
+        return 2;
+    }
+    std::cout << "stopped\n";
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -423,6 +544,7 @@ int main(int argc, char* argv[]) {
         if (args.command == "report") return report(args);
         if (args.command == "demo") return demo(args);
         if (args.command == "viewer") return viewer(args);
+        if (args.command == "serve") return serve(args);
         throw UsageError("unknown command '" + args.command + "'");
     } catch (const UsageError& e) {
         std::cerr << "usage error: " << e.what() << "\n\n";

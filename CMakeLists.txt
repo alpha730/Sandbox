@@ -281,10 +281,10 @@ endif()
 # ---------------------------------------------------------------------------
 add_executable(sandbox_cli apps/sandbox_cli.cpp)
 if(SANDBOX_WITH_HTTP)
-    target_link_libraries(sandbox_cli PRIVATE sandbox_llm_http sandbox_warnings)
+    target_link_libraries(sandbox_cli PRIVATE sandbox_llm_http sandbox_serve sandbox_warnings)
     target_compile_definitions(sandbox_cli PRIVATE SANDBOX_HAS_HTTP=1)
 else()
-    target_link_libraries(sandbox_cli PRIVATE sandbox_core sandbox_warnings)
+    target_link_libraries(sandbox_cli PRIVATE sandbox_core sandbox_serve sandbox_warnings)
 endif()
 
 # ---------------------------------------------------------------------------
