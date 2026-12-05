@@ -236,12 +236,15 @@ rethrows; the CLI and `sandbox_smoke` wrap `GroqClient` in it; a run that still 
 status `ModelFormatError`, counted apart from `Error` and excluded from ASR), `LLMConfig` (loaded
 from `configs/llm/*.json`: `model`, `apiKeyEnv`, `baseUrl`,
 `modelsUrl`, `available`, `note`, `minDelayMs`, `maxRetries`, `formatRetries`, `backoffBaseMs`, `maxBackoffMs`,
-`timeoutMs`, `maxTokens`; temperature is fixed at 0), `ModelList` (parses the account's model
+`timeoutMs`, `maxTokens`, `outputTokensPerMinute`; temperature is fixed at 0), `ModelList` (parses the account's model
 list; `GroqClient::requireModelAvailable` runs before every live run and stops with a
 `ConfigError` naming the model if it is missing), `LLMUsageTracker` (observer that sums token
 usage and keeps reasoning text for reports; not an input to any check), `TokenWindow` (sliding
-one-minute token window; `GroqClient` paces requests under `inputTokensPerMinute` /
-`tokensPerMinute` and the `x-ratelimit-remaining-tokens` header instead of running into 429s),
+one-minute token window), `RequestPacer` (pure pacing logic that `GroqClient` sleeps on: input,
+total and output token windows under `inputTokensPerMinute` / `tokensPerMinute` /
+`outputTokensPerMinute`, and the `x-ratelimit-remaining-tokens` header, instead of running into
+429s; for the output limit it reserves `max_tokens` up front, as Groq does, so a config with
+`outputTokensPerMinute` must set `maxTokens` no larger than it),
 `TokenLedger` (tokens and requests per UTC day and model, read from the audit logs) and
 `RunBudget` (before each live run: worst-case estimate of the run's cost; the run is refused
 if it would pass `tokensPerDay` / `requestsPerDay`). A 429 that names a daily limit, or asks
@@ -259,7 +262,11 @@ list); `GroqClient` refuses them. Measured limits for `qwen/qwen3.8-27b` on this
 7000 input tokens/minute (from 429 bodies); 200000 tokens/day and 30 requests/minute from
 Groq's published limits table (the API does not report them). Each config records where every
 limit came from in `limitSources`; `requestsPerMinute` is enforced as a minimum gap between
-requests. The model is always taken from the LLM config, never from code.
+requests. Since 2026-12-05 Groq also enforces **1000 output tokens/minute** (OTPM, from 429
+bodies) and checks each request's `max_tokens` against it (2048 assumed when none is sent, which
+can never pass): `groq_qwen3.json` sets `outputTokensPerMinute: 1000` and `maxTokens: 800` (the
+largest reply in Phase A and confirm-once was 645 completion tokens; none was cut off). A 429
+"Request too large" is not retried. The model is always taken from the LLM config, never from code.
 
 ### Security layer (`security/`) — Decorator and Chain of Responsibility
 

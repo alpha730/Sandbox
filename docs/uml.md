@@ -408,6 +408,14 @@ classDiagram
             +waitTurn() milliseconds
         }
         class LLMError
+        class RequestPacer {
+            -TokenWindow input_, total_, output_
+            -long outputReserve_
+            +requireFits(inputTokens)
+            +waitFor(now, inputTokens) milliseconds
+            +recordReply(now, prompt, total, completion)
+            +recordServerTokens(now, remaining, resetIn)
+        }
         class ModelFormatError {
             +string providerMessage
             +string failedGeneration
@@ -1032,7 +1040,8 @@ classDiagram
     LLMClient ..> LLMError : throws
     LLMResponse *-- TokenUsage
     GroqClient ..> ModelList : checks model before a live run
-    GroqClient *-- "2" TokenWindow : input and total tokens per minute
+    GroqClient *-- RequestPacer : paces requests
+    RequestPacer *-- "3" TokenWindow : input, total and output tokens per minute
     RunBudget ..> TokenLedger
     RunBudget ..> LLMConfig
     EventListener <|.. LLMUsageTracker
