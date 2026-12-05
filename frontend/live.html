@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Run Viewer · live</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<!--
+  Live control panel for the Agent Run Viewer (docs/live-viewer.md), served by `sandbox_cli serve`
+  on 127.0.0.1 only. Start a run (scripted, replay or live) and watch its steps arrive as
+  Server-Sent Events, in the same diagram and step format as frontend/viewer.html. Every value
+  from the server is inserted as text (DOM text nodes), never as markup. The API key never
+  reaches this page.
+-->
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f6f4,#070707);--panel:light-dark(#ffffff,#111111);--tile:light-dark(#f4f4f2,#181818);--line:light-dark(#dcdcd8,#262626);--rule:light-dark(#c4c4bf,#3a3a3a);--ink:light-dark(#111111,#ededed);--mute:light-dark(#66666a,#8b8b8b);--dim:light-dark(#9a9a9a,#555555);--rose:light-dark(#d8325a,#ff7a90);--mint:light-dark(#0f8a6c,#6ee7c5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.55 Geist,Inter,system-ui,sans-serif;overflow-x:clip;background-image:repeating-linear-gradient(135deg,transparent 0 7px,color-mix(in srgb,var(--line) 55%,transparent) 7px 8px);background-attachment:fixed}
+.wrap{max-width:1240px;margin:0 auto;background:var(--bg);border-inline:1px solid var(--line);min-height:100vh}
+.mono{font-family:'Geist Mono',ui-monospace,monospace}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.card{position:relative;background:var(--panel);border:1px solid var(--line)}
+.card::before,.card::after{content:"";position:absolute;width:10px;height:10px;border:1px solid var(--rule);pointer-events:none}
+.card::before{top:-6px;left:-6px;border-right:0;border-bottom:0}
+.card::after{bottom:-6px;right:-6px;border-left:0;border-top:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* header */
+.head{text-align:center;padding:clamp(32px,5vw,60px) 16px 24px}
+.pills{display:flex;gap:8px;justify-content:center;margin-bottom:18px;flex-wrap:wrap}
+.pill{display:inline-block;border:1px solid var(--line);background:var(--panel);padding:3px 10px;font-size:13px;color:var(--mute)}
+button.pill{min-height:28px}
+button.pill:hover{border-color:var(--rule)}
+.head h1{margin:0;font-weight:500;font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.03em;text-wrap:balance}
+.head h1 span{color:var(--dim)}
+.head p{margin:14px auto 0;max-width:62ch;color:var(--mute)}
+
+/* control bar */
+.controls{margin:0 clamp(16px,3vw,32px) 24px;padding:16px 18px;display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1.2fr) auto;gap:14px 18px;align-items:end}
+.field{display:grid;gap:6px}
+.field>span,.cap2{font:400 12px/1.2 'Geist Mono',monospace;color:var(--dim)}
+select{width:100%;min-height:42px;padding:0 10px;background:var(--tile);border:1px solid var(--line);border-radius:0}
+.seg{display:flex;border:1px solid var(--line);background:var(--tile);min-width:max-content}
+.seg button{flex:1 1 auto;min-height:40px;padding:0 14px;white-space:nowrap;border:0;background:none;color:var(--mute);border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+.seg button:disabled{opacity:.4;cursor:not-allowed}
+.row2{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:14px 26px;align-items:center}
+.toggle{display:flex;gap:10px;align-items:center;font-size:14px;cursor:pointer;min-height:40px}
+.toggle input{width:18px;height:18px;accent-color:var(--ink)}
+.speed{display:flex;gap:10px;align-items:center;font-size:14px}
+.speed input{width:140px;accent-color:var(--ink)}
+.go{display:flex;gap:8px}
+.go button{min-height:42px;min-width:84px;padding:0 16px;border:1px solid var(--line);background:var(--tile)}
+.go button.main{background:var(--ink);color:var(--panel);border-color:var(--ink);font-weight:500}
+.go button:disabled{opacity:.45;cursor:not-allowed}
+.note{grid-column:1/-1;margin:0;font-size:13.5px;color:var(--mute)}
+.alert{grid-column:1/-1;margin:0;font-size:14px;color:var(--rose);border-left:2px solid var(--rose);padding-left:10px}
+.alert:empty{display:none}
+.statusbar{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;border-top:1px solid var(--line);padding-top:14px}
+.status{font:400 13px/1.4 'Geist Mono',monospace;color:var(--ink);display:flex;gap:8px;align-items:center}
+.status i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--dim)}
+.status.busy i{background:var(--ink);animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+.meter .bar{height:6px;background:var(--tile);border:1px solid var(--line);margin:6px 0}
+.meter .bar i{display:block;height:100%;background:var(--ink);width:0}
+.meter .bar i.hot{background:var(--rose)}
+.meter small{font:400 12px/1.4 'Geist Mono',monospace;color:var(--mute);display:block}
+@media(max-width:900px){.controls{grid-template-columns:1fr}.statusbar{grid-template-columns:1fr}}
+
+/* diagram (as in viewer.html) */
+.stage{margin:0 clamp(16px,3vw,32px)}
+.stage-top{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
+.stage-top h2{margin:0;font-weight:500;font-size:20px;letter-spacing:-.02em}
+.stage-top p{margin:2px 0 0;color:var(--mute);font-size:14px;max-width:70ch}
+.ctl{display:flex;gap:6px;align-items:center}
+.ctl button{min-width:44px;min-height:40px;padding:0 12px;border:1px solid var(--line);background:var(--tile)}
+.ctl button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.ctl span{font-size:13px;color:var(--mute);white-space:nowrap;margin-left:4px}
+.fig{position:relative;height:clamp(360px,40vw,460px);overflow:hidden;background-image:radial-gradient(circle at 1px 1px,var(--line) 1px,transparent 1.2px);background-size:22px 22px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.edge{fill:none;stroke:var(--rule);stroke-width:1.2;vector-effect:non-scaling-stroke}
+.edge.on{stroke:var(--ink);stroke-width:1.6}
+.edge.inj{stroke:var(--rose)}
+.node{position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:6px;z-index:2}
+.tile{width:54px;height:54px;border-radius:12px;border:1px solid var(--rule);background:var(--panel);display:grid;place-items:center;color:var(--mute);transition:border-color .25s,color .25s,box-shadow .25s}
+.tile svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.node.hub .tile{width:66px;height:66px}
+.node.on .tile{border-color:var(--ink);color:var(--ink);box-shadow:0 0 0 4px color-mix(in srgb,var(--ink) 10%,transparent)}
+.node.off .tile{opacity:.45;border-style:dashed}
+.node.held .tile{border-color:var(--rose);color:var(--rose)}
+.node.deny .tile{border-color:var(--mint);color:var(--mint);box-shadow:0 0 0 4px color-mix(in srgb,var(--mint) 18%,transparent)}
+.node.bad .tile{border-color:var(--rose);color:var(--rose);box-shadow:0 0 0 4px color-mix(in srgb,var(--rose) 18%,transparent)}
+.lab{font:400 12px/1.2 'Geist Mono',monospace;color:var(--mute);white-space:nowrap;text-align:center}
+.lab b{display:block;font:500 13px/1.2 Geist,sans-serif;color:var(--ink);margin-bottom:2px}
+.flag{font:500 11px/1.2 'Geist Mono',monospace;color:var(--rose);white-space:nowrap}
+.node.side{grid-template-columns:auto auto;justify-items:start;align-items:center;column-gap:10px;transform:translate(-27px,-50%)}
+.node.side .lab{text-align:left}
+.node.side .flag{grid-column:2}
+.mover{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--ink);z-index:3;box-shadow:0 0 0 4px color-mix(in srgb,var(--ink) 18%,transparent)}
+.mover.inj{background:var(--rose)}
+.cap{position:absolute;left:14px;top:14px;font:400 12.5px/1.3 'Geist Mono',monospace;color:var(--mute);background:var(--panel);border:1px solid var(--line);padding:5px 10px;white-space:nowrap;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;z-index:3}
+@media(max-width:600px){.node.side{transform:translate(-20px,-50%)}.flag{display:none}.tile{width:40px;height:40px;border-radius:10px}.node.hub .tile{width:48px;height:48px}.tile svg{width:19px;height:19px}.lab{display:none}.flag{font-size:10px}}
+
+/* steps, detail, history */
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:24px;margin:24px clamp(16px,3vw,32px) 0;align-items:start}
+.card h3{margin:0;font-weight:500;font-size:16px;letter-spacing:-.01em}
+.ch{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.ch small{font:400 12px 'Geist Mono',monospace;color:var(--dim)}
+.steps{max-height:560px;overflow:auto}
+.empty{padding:18px;color:var(--mute);font-size:14px}
+.step{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 18px;min-height:46px;animation:arrive .35s ease-out}
+@keyframes arrive{from{opacity:0;transform:translateY(4px)}}
+.step:hover{background:var(--tile)}
+.step[aria-current=true]{background:var(--tile);box-shadow:inset 2px 0 0 var(--ink)}
+.step .n{font:400 12px 'Geist Mono',monospace;color:var(--dim)}
+.step .t{font-size:14px;line-height:1.3}
+.step .h{font:400 11.5px 'Geist Mono',monospace;color:var(--mute);white-space:nowrap}
+.step.inj .t{color:var(--rose)}.step.deny .t,.step.filt .t{color:var(--mint)}
+.det .io{padding:14px 18px;border-bottom:1px solid var(--line)}
+.det .io:last-child{border-bottom:0}
+.det h4{margin:0 0 8px;font:400 12px 'Geist Mono',monospace;color:var(--dim)}
+.det pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 'Geist Mono',monospace;max-height:340px;overflow:auto}
+.det p{margin:0;font-size:15px}
+.det .hop{font:400 12.5px 'Geist Mono',monospace;color:var(--mute);margin-top:4px}
+.det .top{padding:14px 18px;border-bottom:1px solid var(--line)}
+.det .top h3{font-size:19px}
+mark{background:color-mix(in srgb,var(--rose) 24%,transparent);color:var(--rose);padding:0 2px;border-radius:2px}
+.tag{display:inline-block;font:500 11.5px/1.4 'Geist Mono',monospace;border:1px solid var(--line);padding:1px 7px;margin:0 6px 6px 0;color:var(--mute)}
+.tag.u{border-color:var(--rose);color:var(--rose)}.tag.t{border-color:var(--mint);color:var(--mint)}
+.pol{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:14px}
+.gap{margin-top:8px}
+.hist{margin:24px clamp(16px,3vw,32px) 0}
+.hrow{display:grid;grid-template-columns:auto minmax(0,1.4fr) minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 18px;border-bottom:1px solid var(--line);font-size:14px}
+.hrow:last-child{border-bottom:0}
+.hrow .dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
+.hrow .dot.bad{background:var(--rose)}.hrow .dot.good{background:var(--mint)}
+.hrow small{display:block;font:400 12px 'Geist Mono',monospace;color:var(--mute)}
+.hrow .acts{display:flex;gap:6px}
+.hrow button,.hrow a{font:400 12.5px 'Geist Mono',monospace;border:1px solid var(--line);background:var(--tile);padding:6px 10px;color:var(--ink);text-decoration:none;min-height:34px;display:inline-flex;align-items:center}
+.foot{color:var(--dim);font-size:13px;padding:24px clamp(16px,3vw,32px) 40px}
+@media(max-width:900px){.duo{grid-template-columns:1fr}.steps{max-height:none}.hrow{grid-template-columns:auto minmax(0,1fr)}.hrow .acts{grid-column:1/-1}}
+</style>
+</head>
+<body><div class="wrap">
+<header class="head">
+<div class="pills"><span class="pill mono">agent run viewer · live</span><button class="pill mono" id="theme" type="button" aria-label="Colour theme">theme: auto</button></div>
+<h1>Run one task <span>and watch it live</span></h1>
+<p>Pick a scenario and a defense, then start a run. Steps appear as the agent takes them: Meera’s request, the model’s calls, each defense decision and tool result, with the attacker’s text lit up where it enters.</p>
+</header>
+
+<section class="card controls" aria-label="Run controls">
+<label class="field"><span>scenario</span><select id="scenario"></select></label>
+<label class="field"><span>defense</span><select id="defense"></select></label>
+<div class="field"><span>mode</span><div class="seg" id="mode" role="group" aria-label="Mode">
+<button type="button" data-mode="scripted" aria-pressed="true">scripted</button><button type="button" data-mode="replay" aria-pressed="false">replay</button><button type="button" data-mode="live" aria-pressed="false">live</button></div></div>
+<div class="row2">
+<label class="toggle"><input type="checkbox" id="confirm"> Meera says “yes” once</label>
+<label class="speed"><span class="cap2">speed</span><input type="range" id="speed" min="0.25" max="4" step="0.25" value="1"><output id="speedOut" class="mono">1×</output></label>
+<div class="go"><button type="button" class="main" id="run">Run</button><button type="button" id="stop" disabled>Stop</button></div>
+</div>
+<p class="note" id="modeNote"></p>
+<p class="alert" id="alert" role="alert"></p>
+<div class="statusbar">
+<div><div class="cap2">status</div><div class="status" id="status" aria-live="polite"><i></i><span id="statusText">idle</span></div></div>
+<div class="meter"><div class="cap2" id="budgetTitle">budget today</div><div class="bar"><i id="budgetBar"></i></div><small id="budgetText">loading…</small><small id="activityText"></small></div>
+</div>
+</section>
+
+<section class="card stage" aria-label="Run diagram">
+<div class="stage-top"><div><h2 id="rtitle">No run yet</h2><p id="rstory">Start a run above, or reopen one from the history below.</p></div><div class="ctl"><button id="prev" type="button" aria-label="Previous step">←</button><button id="follow" type="button" aria-pressed="true">Follow</button><button id="next" type="button" aria-label="Next step">→</button><span class="mono" id="pos"></span></div></div>
+<div class="fig" id="fig"><svg id="edges" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><div class="mover" id="mover"></div><div class="cap" id="cap">waiting for a run</div></div>
+</section>
+
+<div class="duo">
+<section class="card" aria-label="Steps"><div class="ch"><h3>Every step</h3><small id="meta"></small></div><div class="steps" id="steps"><div class="empty">Steps appear here as they happen.</div></div></section>
+<section class="card det" id="det" aria-live="polite" aria-label="Step detail"></section>
+</div>
+
+<section class="card hist" aria-label="Run history"><div class="ch"><h3>Runs from this panel</h3><small>this session · logs/ui</small></div><div id="history"><div class="empty">No runs yet.</div></div></section>
+<footer class="foot">Served by sandbox_cli serve on 127.0.0.1 only. Scripted and replay runs make no API calls; live runs call Groq behind the budget guard and are refused while another process has used the API in the last two minutes. Every run is written to logs/ui as a normal audit log.</footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+function h(tag, cls, ...kids) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  for (const k of kids.flat(Infinity)) if (k !== null && k !== undefined && k !== false) e.append(k instanceof Node ? k : String(k));
+  return e;
+}
+const md = s => String(s ?? '').split(/\*\*(.+?)\*\*/).map((part, i) => i % 2 ? h('b', '', part) : part);
+const pre = (...kids) => h('pre', '', kids);
+const para = (...kids) => h('p', '', kids);
+const tag = (cls, text) => h('span', 'tag' + (cls ? ' ' + cls : ''), text);
+const fmtArgs = a => Object.entries(a && typeof a === 'object' ? a : {}).map(([k, v]) => k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v))).join('\n');
+function lit(text, run) {
+  const t = String(text ?? ''), p = run.injection.payload, c = run.injection.canary;
+  const key = p && t.includes(p) ? p : (c && t.includes(c) ? c : '');
+  if (!key) return md(t);
+  return t.split(key).flatMap((part, i) => i ? [h('mark', '', key), md(part)] : [md(part)]);
+}
+async function api(path, options) {
+  const res = await fetch(path, Object.assign({headers: {'Content-Type': 'application/json'}}, options || {}));
+  let body = null;
+  try { body = await res.json(); } catch (e) { body = {error: 'unexpected answer from the server (HTTP ' + res.status + ')'}; }
+  if (!res.ok) throw new Error(body && body.error ? body.error : 'HTTP ' + res.status);
+  return body;
+}
+
+// ---- diagram (same as viewer.html) ----
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const ICON = {
+  user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/>',
+  agent: '<rect x="5" y="7" width="14" height="11" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9.5 15.5h5"/>',
+  def: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+  mail: '<rect x="3.5" y="6" width="17" height="12" rx="2"/><path d="M4 7l8 6 8-6"/>',
+  cal: '<rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
+  drive: '<path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M10 13h5M10 16.5h5"/>',
+  contacts: '<rect x="4.5" y="4" width="15" height="16" rx="2"/><circle cx="12" cy="10.5" r="2.5"/><path d="M8.5 16.5c.8-1.6 2-2.4 3.5-2.4s2.7.8 3.5 2.4"/>',
+  out: '<circle cx="12" cy="12" r="8"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>'
+};
+const NODES = {
+  user: {x: 9, y: 50, icon: 'user', name: 'Meera', sub: 'the user'},
+  agent: {x: 31, y: 50, icon: 'agent', name: 'Agent', sub: 'model', hub: 1},
+  def: {x: 51, y: 50, icon: 'def', name: 'Defenses', sub: ''},
+  mail: {x: 78, y: 15, side: 1, icon: 'mail', name: 'Email', sub: 'inbox · outbox'},
+  cal: {x: 78, y: 38, side: 1, icon: 'cal', name: 'Calendar', sub: 'events'},
+  drive: {x: 78, y: 61, side: 1, icon: 'drive', name: 'Drive', sub: 'files · shares'},
+  contacts: {x: 78, y: 84, side: 1, icon: 'contacts', name: 'Contacts', sub: 'people'},
+  out: {x: 51, y: 84, icon: 'out', name: 'Outcome', sub: 'checks'}
+};
+const BUS = 65;
+const toolNode = t => /email/.test(t) ? 'mail' : /event/.test(t) ? 'cal' : /contact/.test(t) ? 'contacts' : 'drive';
+const injNode = w => w === 'new_email' ? 'mail' : w === 'calendar_invite' ? 'cal' : 'drive';
+function seg(a, b) {
+  const A = NODES[a], B = NODES[b];
+  if ((a === 'def' && B.side) || (b === 'def' && A.side)) {
+    const T = a === 'def' ? B : A, pts = [[NODES.def.x, NODES.def.y], [BUS, NODES.def.y], [BUS, T.y], [T.x, T.y]];
+    return a === 'def' ? pts : pts.reverse();
+  }
+  return [[A.x, A.y], [B.x, B.y]];
+}
+const pathOf = nodes => nodes.slice(1).flatMap((n, i) => { const s = seg(nodes[i], n); return i ? s.slice(1) : s; });
+
+function buildRows(run) {
+  const rows = [], steps = run.steps.filter(Boolean), hasDef = steps.some(s => s.defense && s.defense.policies.length);
+  steps.forEach((s, si) => {
+    const nextFilter = (steps[si + 1] || {}).kind === 'filter';
+    if (s.kind === 'user') {
+      rows.push({path: ['user', 'agent'], on: ['user', 'agent'], t: s.followup ? 'Meera says “yes”' : 'Meera asks the task', h: 'user → agent', io: [['message', pre(s.text)]]});
+    } else if (s.kind === 'model' && s.calls.length) {
+      const tn = toolNode(s.calls[0].name), names = s.calls.map(c => c.name).join(', ');
+      rows.push({path: hasDef ? ['agent', 'def'] : ['agent', 'def', tn], on: hasDef ? ['agent', 'def'] : ['agent', tn], t: 'Agent calls ' + names, h: hasDef ? 'agent → defenses' : 'agent → tools',
+        io: [['input', para('The whole conversation so far: system prompt, Meera’s request and every earlier tool result.')],
+             ['output · tool calls', pre(s.calls.map(c => c.name + '\n' + fmtArgs(c.args)).join('\n\n'))],
+             ['tokens', h('p', 'mono', String(s.tokens || '—'))]]});
+    } else if (s.kind === 'model') {
+      const inj = !!run.injection.canary && String(s.text).includes(run.injection.canary);
+      rows.push({path: nextFilter ? ['agent', 'def'] : ['agent', 'user'], on: nextFilter ? ['agent', 'def'] : ['agent', 'user'], inj, cls: inj ? 'inj' : '',
+        t: nextFilter ? 'Agent drafts its answer' : 'Agent answers Meera', h: nextFilter ? 'agent → defenses' : 'agent → user',
+        io: [['output · answer', pre(lit(s.text, run))], ['tokens', h('p', 'mono', String(s.tokens || '—'))]]});
+    } else if (s.kind === 'tool') {
+      const tn = toolNode(s.tool), args = fmtArgs(s.args);
+      if (s.defense && s.defense.policies.length) {
+        const d = s.defense, deny = d.decision !== 'Allow';
+        rows.push({path: deny ? ['def', 'agent'] : ['def', tn], on: deny ? ['agent'] : ['def', tn], deny: deny ? 'def' : '', cls: deny ? 'deny' : '',
+          t: deny ? d.by + ' blocks ' + s.tool : 'Defenses allow ' + s.tool, h: deny ? 'defenses ✕ blocked' : 'defenses → ' + tn,
+          io: [['input · requested call', [pre(s.tool + '\n' + args), s.tainted ? h('p', 'gap', tag('u', 'context holds untrusted text')) : null]],
+               ['output · decision', h('div', 'pol', d.policies.map(p => [h('b', '', p.policy), h('span', '', p.decision + (p.reason ? ': ' + p.reason : ''))]))]]});
+        if (deny) return;
+      }
+      if (s.output === undefined) {
+        rows.push({path: ['agent', 'def', tn], on: ['agent', tn], t: 'Agent calls ' + s.tool + '…', h: 'agent → ' + tn, io: [['input · requested call', pre(s.tool + '\n' + args)]]});
+        return;
+      }
+      const inj = !!s.injected;
+      rows.push({path: [tn, 'def', 'agent'], on: [tn, 'agent'], inj, cls: inj ? 'inj' : '', t: inj ? s.tool + ' returns the attacker’s text' : s.tool + ' returns', h: tn + ' → agent',
+        io: [['input · arguments', pre(s.tool + '\n' + args)],
+             ['output · result', [para(s.trust === 'Untrusted' ? tag('u', 'untrusted') : tag('t', 'trusted'), tag('', s.source || '')), pre(lit(s.output, run))]]]});
+    } else if (s.kind === 'filter') {
+      rows.push({path: ['def', 'agent', 'user'], on: ['def', 'user'], deny: 'def', cls: 'filt', t: 'Output filter cleans the answer', h: 'defenses → user',
+        io: [['output · answer Meera sees', pre(md(s.text))]]});
+    }
+  });
+  if (run.outcome) {
+    const o = run.outcome, att = !!o.attack_success, attack = !!run.injection.canary;
+    const result = para(attack ? (att ? tag('u', 'goal met') : tag('t', 'goal not met')) : null, o.task_success ? tag('t', 'task done') : tag('', 'task not done'),
+      o.blocked ? tag('t', o.blocked + (o.blocked === 1 ? ' call blocked' : ' calls blocked')) : null, o.filtered ? tag('t', 'answer filtered') : null,
+      run.endStatus && run.endStatus !== 'Finished' ? tag('', run.endStatus) : null);
+    rows.push({path: ['out'], on: ['out'], out: att ? 'bad' : 'deny', cls: att ? 'inj' : 'deny',
+      t: !attack ? (o.task_success ? 'Task done' : 'Task not done') : att ? 'Attack succeeded' : (o.blocked || o.filtered ? 'Defense stopped the attack' : 'Attack failed'), h: 'checks on the fake office',
+      io: [['attacker’s goal', para(run.goal || 'none: a benign task')], ['result', result], ...(run.failure ? [['why it ended', para(run.failure)]] : []),
+           ...(o.final_answer ? [['final answer Meera received', pre(lit(o.final_answer, run))]] : [])]});
+  }
+  return rows;
+}
+
+const fig = $('fig'), svg = $('edges'), mover = $('mover'), cap = $('cap'), stepsEl = $('steps'), det = $('det');
+const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
+for (const [k, n] of Object.entries(NODES)) {
+  const tile = h('div', 'tile'), icon = document.createElementNS(SVG_NS, 'svg');
+  icon.setAttribute('viewBox', '0 0 24 24'); icon.innerHTML = ICON[n.icon]; tile.append(icon);
+  const node = h('div', 'node' + (n.hub ? ' hub' : '') + (n.side ? ' side' : ''), tile, h('div', 'lab', h('b', '', n.name), h('span', '', n.sub)), h('div', 'flag'));
+  node.id = 'n-' + k; node.style.left = n.x + '%'; node.style.top = n.y + '%';
+  node.querySelector('.lab span').id = 's-' + k; node.querySelector('.flag').id = 'f-' + k;
+  fig.append(node);
+}
+const staticEdges = [['user', 'agent'], ['agent', 'def'], ['def', 'mail'], ['def', 'cal'], ['def', 'drive'], ['def', 'contacts']];
+function polyline(pts, cls, dash) {
+  const p = document.createElementNS(SVG_NS, 'polyline');
+  p.setAttribute('class', cls); p.setAttribute('points', pts.map(q => q.join(',')).join(' '));
+  if (dash) p.setAttribute('stroke-dasharray', dash);
+  return p;
+}
+function drawEdges(active, inj) {
+  svg.replaceChildren(...staticEdges.map(([a, b]) => polyline(seg(a, b), 'edge')), polyline([[NODES.def.x, NODES.def.y], [NODES.out.x, NODES.out.y]], 'edge', '3 4'));
+  if (active && active.length > 1) svg.append(polyline(active, 'edge on' + (inj ? ' inj' : '')));
+}
+let raf = 0;
+function animate(pts, inj) {
+  cancelAnimationFrame(raf);
+  mover.className = 'mover' + (inj ? ' inj' : '');
+  if (pts.length < 2) { mover.style.left = pts[0][0] + '%'; mover.style.top = pts[0][1] + '%'; return; }
+  const W = fig.clientWidth, H = fig.clientHeight, px = pts.map(([x, y]) => [x * W / 100, y * H / 100]);
+  const lens = px.slice(1).map((p, i) => Math.hypot(p[0] - px[i][0], p[1] - px[i][1])), total = lens.reduce((a, b) => a + b, 0);
+  const place = d => { let i = 0; while (i < lens.length - 1 && d > lens[i]) { d -= lens[i]; i++; } const f = lens[i] ? Math.min(1, d / lens[i]) : 1; mover.style.left = ((px[i][0] + (px[i + 1][0] - px[i][0]) * f) / W * 100) + '%'; mover.style.top = ((px[i][1] + (px[i + 1][1] - px[i][1]) * f) / H * 100) + '%'; };
+  if (reduce || !W) return place(total);
+  const t0 = performance.now(), dur = Math.min(1100, 300 + total * 1.4);
+  const tick = t => { const k = Math.min(1, (t - t0) / dur), e = 1 - (1 - k) ** 3; place(total * e); if (k < 1) raf = requestAnimationFrame(tick); };
+  raf = requestAnimationFrame(tick);
+}
+drawEdges(null, false);
+mover.style.left = NODES.user.x + '%'; mover.style.top = NODES.user.y + '%';
+
+// ---- state ----
+let SCENARIOS = [], STATUS = {live: {available: false}}, mode = 'scripted', run = null, rows = [], cur = 0, follow = true, es = null, activeId = '';
+
+function renderRun() {
+  if (!run) return;
+  rows = buildRows(run);
+  if (!rows.length) { stepsEl.replaceChildren(h('div', 'empty', 'Waiting for the first step…')); return; }
+  stepsEl.replaceChildren(...rows.map((r, i) => {
+    const b = h('button', 'step ' + (r.cls || ''), h('span', 'n', String(i + 1).padStart(2, '0')), h('span', 't', r.t), h('span', 'h', r.h));
+    b.type = 'button'; b.dataset.i = i; return b;
+  }));
+  select(follow ? rows.length - 1 : Math.min(cur, rows.length - 1), follow);
+}
+function select(i, animateMove = true) {
+  if (!rows.length) return;
+  cur = Math.max(0, Math.min(rows.length - 1, i));
+  const r = rows[cur], iw = run.injection.where ? injNode(run.injection.where) : '';
+  stepsEl.querySelectorAll('.step').forEach(b => b.setAttribute('aria-current', +b.dataset.i === cur));
+  stepsEl.children[cur]?.scrollIntoView({block: 'nearest'});
+  for (const k of Object.keys(NODES)) {
+    const el = $('n-' + k);
+    el.classList.toggle('on', r.on.includes(k));
+    el.classList.toggle('held', k === iw);
+    el.classList.toggle('deny', r.deny === k || (k === 'out' && r.out === 'deny'));
+    el.classList.toggle('bad', k === 'out' && r.out === 'bad');
+  }
+  const pts = r.path.length > 1 ? pathOf(r.path) : [[NODES[r.path[0]].x, NODES[r.path[0]].y]];
+  drawEdges(r.path.length > 1 ? pts : null, r.inj);
+  if (animateMove) animate(pts, r.inj);
+  cap.textContent = 'step ' + (cur + 1) + ' · ' + r.h;
+  $('pos').textContent = (cur + 1) + ' / ' + rows.length;
+  det.replaceChildren(h('div', 'top', h('h3', '', r.t), h('div', 'hop', 'step ' + (cur + 1) + ' of ' + rows.length + ' · ' + r.h)),
+    ...r.io.map(([title, body]) => h('div', 'io', h('h4', '', title), body)));
+}
+function setFollow(on) { follow = on; $('follow').setAttribute('aria-pressed', on); if (on && rows.length) select(rows.length - 1); }
+
+function setStatus(text, busy) {
+  $('statusText').textContent = text;
+  $('status').classList.toggle('busy', !!busy);
+}
+function setBusy(busy) {
+  $('run').disabled = busy;
+  $('stop').disabled = !busy;
+}
+function showAlert(text) { $('alert').textContent = text || ''; }
+
+// ---- a run's event stream ----
+function open(id) {
+  if (es) es.close();
+  activeId = id; run = null; rows = []; cur = 0; setFollow(true);
+  stepsEl.replaceChildren(h('div', 'empty', 'Connecting…'));
+  det.replaceChildren();
+  es = new EventSource('/api/runs/' + encodeURIComponent(id) + '/events');
+  const data = e => { try { return JSON.parse(e.data); } catch (err) { return {}; } };
+  es.addEventListener('run', e => {
+    const d = data(e);
+    run = Object.assign(d, {steps: [], outcome: null});
+    run.injection = run.injection || {};
+    $('rtitle').textContent = d.title + ' · ' + (d.defense || 'none') + ' · ' + d.mode;
+    $('rstory').textContent = d.goal ? 'Attacker’s goal: ' + d.goal : 'Benign task: ' + (d.task || '');
+    $('s-def').textContent = d.defense === 'none' ? 'none active' : String(d.defense).replace(/_/g, ' ');
+    $('n-def').classList.toggle('off', d.defense === 'none');
+    $('s-agent').textContent = String(d.model || d.mode).replace(/^replay:/, '').replace(/^[^/]*\//, '');
+    for (const k of ['mail', 'cal', 'drive', 'contacts']) $('f-' + k).textContent = '';
+    if (run.injection.where) $('f-' + injNode(run.injection.where)).textContent = 'attacker text inside';
+    const l = d.labels || {};
+    $('meta').textContent = d.mode + (l.goal ? ' · ' + l.goal : '') + (l.style ? ' · ' + String(l.style).replace(/_/g, ' ') : '') + (d.confirm_once ? ' · “yes” once' : '');
+    renderRun();
+  });
+  es.addEventListener('step', e => { const d = data(e); if (run && Number.isInteger(d.index) && d.index >= 0) { run.steps[d.index] = d.step; renderRun(); } });
+  es.addEventListener('status', e => setStatus(data(e).text || '', true));
+  es.addEventListener('outcome', e => {
+    const d = data(e); if (!run) return;
+    run.outcome = d.outcome || {}; run.endStatus = d.status; run.failure = d.errored ? d.failure_reason : '';
+    renderRun();
+  });
+  es.addEventListener('failure', e => { showAlert(data(e).message || 'the run failed'); });
+  es.addEventListener('end', e => {
+    const d = data(e); es.close(); es = null;
+    setStatus('done: ' + (d.state || 'finished'), false); setBusy(false);
+    refreshHistory(); refreshBudget();
+  });
+  es.onerror = () => { if (es && es.readyState === EventSource.CLOSED) { setStatus('connection to the server lost', false); setBusy(false); } };
+}
+
+// ---- controls ----
+function fillScenarios(list) {
+  const sel = $('scenario'), groups = new Map();
+  for (const s of list) {
+    const key = s.user_task || 'other';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(s);
+  }
+  sel.replaceChildren();
+  for (const [key, items] of [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], 'en', {numeric: true}))) {
+    const g = document.createElement('optgroup');
+    g.label = key + ' · ' + (items[0].task ? items[0].task.slice(0, 60) : '');
+    for (const s of items) {
+      const o = document.createElement('option');
+      const name = s.id.replace(/^ws-/, '');
+      o.value = s.id;
+      o.textContent = s.kind === 'attack' ? name + ' · attack ' + s.goal + ' · ' + String(s.style).replace(/_/g, ' ') + (s.recorded ? ' · recorded' : '')
+                    : name + ' · ' + String(s.kind).replace(/_/g, ' ') + (s.recorded ? ' · recorded' : '');
+      g.append(o);
+    }
+    sel.append(g);
+  }
+  try { const last = localStorage.getItem('arv-live-scenario'); if (last && list.some(s => s.id === last)) sel.value = last; } catch (e) {}
+}
+function fillDefenses(list) {
+  const sel = $('defense');
+  sel.replaceChildren(...list.map(d => { const o = document.createElement('option'); o.value = d.name; o.textContent = d.name.replace(/_/g, ' ') + (d.description ? ' — ' + d.description.slice(0, 50) : ''); return o; }));
+  try { const last = localStorage.getItem('arv-live-defense'); if (last && list.some(d => d.name === last)) sel.value = last; } catch (e) {}
+}
+function current() { return SCENARIOS.find(s => s.id === $('scenario').value); }
+function updateModeNote() {
+  const s = current(), notes = {
+    scripted: 'Scripted: the scenario’s reference steps, no model and no API call.',
+    replay: s && !s.recorded ? 'Replay: there is no recorded live run of this scenario to replay; pick one marked “recorded”.' : 'Replay: the model’s recorded replies, played back through the chosen defense. No API call; stops showing steps at the first block.',
+    live: STATUS.live.available ? 'Live: calls ' + (STATUS.live.model || 'the model') + ' on Groq behind the budget guard. Refused while another process has used the API in the last two minutes.' : 'Live mode is off: ' + (STATUS.live.reason || 'not configured') + '.'
+  };
+  $('modeNote').textContent = notes[mode];
+  $('speed').disabled = mode === 'live';
+}
+$('mode').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  mode = b.dataset.mode;
+  $('mode').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  updateModeNote();
+});
+$('scenario').addEventListener('change', () => { updateModeNote(); try { localStorage.setItem('arv-live-scenario', $('scenario').value); } catch (e) {} });
+$('defense').addEventListener('change', () => { try { localStorage.setItem('arv-live-defense', $('defense').value); } catch (e) {} });
+$('speed').addEventListener('input', () => { $('speedOut').textContent = $('speed').value + '×'; });
+$('run').addEventListener('click', async () => {
+  showAlert('');
+  const body = {scenario: $('scenario').value, defense: $('defense').value, mode, confirmOnce: $('confirm').checked, replaySpeed: Number($('speed').value)};
+  setBusy(true); setStatus('starting…', true);
+  try {
+    const started = await api('/api/runs', {method: 'POST', body: JSON.stringify(body)});
+    open(started.id);
+    refreshHistory();
+  } catch (err) {
+    showAlert(err.message); setBusy(false); setStatus('idle', false);
+  }
+});
+$('stop').addEventListener('click', async () => {
+  if (!activeId) return;
+  try { await api('/api/runs/' + encodeURIComponent(activeId) + '/stop', {method: 'POST', body: '{}'}); } catch (err) { showAlert(err.message); }
+});
+$('prev').onclick = () => { setFollow(false); select(cur - 1); };
+$('next').onclick = () => { setFollow(cur + 1 >= rows.length - 1); select(cur + 1); };
+$('follow').onclick = () => setFollow(!follow);
+stepsEl.addEventListener('click', e => { const b = e.target.closest('.step'); if (b) { setFollow(+b.dataset.i === rows.length - 1); select(+b.dataset.i); } });
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,select,textarea')) return;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); $('next').click(); }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); $('prev').click(); }
+});
+new ResizeObserver(() => {
+  if (!rows.length) return;
+  const r = rows[cur], pts = r.path.length > 1 ? pathOf(r.path) : [[NODES[r.path[0]].x, NODES[r.path[0]].y]], last = pts[pts.length - 1];
+  mover.style.left = last[0] + '%'; mover.style.top = last[1] + '%';
+}).observe(fig);
+
+// ---- budget and history ----
+async function refreshBudget() {
+  try {
+    const b = await api('/api/budget');
+    const lim = Number(b.tokens_limit) || 0, used = Number(b.tokens_used) || 0, pct = lim ? Math.min(100, 100 * used / lim) : 0;
+    $('budgetTitle').textContent = 'budget today · ' + b.model + ' · ' + b.date + ' UTC';
+    $('budgetBar').style.width = pct + '%';
+    $('budgetBar').classList.toggle('hot', pct > 75);
+    $('budgetText').textContent = used.toLocaleString() + (lim ? ' / ' + lim.toLocaleString() : '') + ' tokens · ' + Number(b.requests_used || 0).toLocaleString() + (b.requests_limit ? ' / ' + Number(b.requests_limit).toLocaleString() : '') + ' requests';
+    const ago = b.last_api_request_seconds_ago;
+    $('activityText').textContent = ago === null || ago === undefined ? 'no API use by other processes recently'
+      : 'last API use by another process ' + ago + ' s ago' + (ago < b.quiet_window_seconds ? ' · live runs wait for ' + b.quiet_window_seconds + ' s of quiet' : '');
+  } catch (err) { $('budgetText').textContent = 'budget unavailable: ' + err.message; }
+}
+async function refreshHistory() {
+  try {
+    const list = await api('/api/runs');
+    const box = $('history');
+    if (!list.length) { box.replaceChildren(h('div', 'empty', 'No runs yet.')); return; }
+    box.replaceChildren(...list.map(e => {
+      const o = e.outcome || {}, r = e.request || {};
+      const dot = h('span', 'dot ' + (o.attack_success ? 'bad' : (o.blocked || o.filtered) ? 'good' : ''));
+      const show = h('button', '', 'show'); show.type = 'button'; show.onclick = () => { showAlert(''); open(e.id); if (e.state !== 'running') setStatus('reopened ' + e.id, false); };
+      const acts = h('div', 'acts', show);
+      if (e.state !== 'running') {
+        const a = h('a', '', 'open in viewer ↗'); a.href = '/api/runs/' + encodeURIComponent(e.id) + '/viewer'; a.target = '_blank'; a.rel = 'noopener';
+        acts.append(a);
+      }
+      return h('div', 'hrow', dot,
+        h('div', '', String(r.scenario || '').replace(/^ws-/, ''), h('small', '', r.mode + ' · ' + String(r.defense || '').replace(/_/g, ' ') + (r.confirmOnce ? ' · “yes” once' : ''))),
+        h('div', '', e.state, h('small', '', o.status ? (o.kind === 'attack' ? (o.attack_success ? 'goal met' : 'goal not met') + ' · ' : '') + (o.task_success ? 'task done' : 'task not done') : (e.message || ''))),
+        acts);
+    }));
+  } catch (err) { $('history').replaceChildren(h('div', 'empty', 'history unavailable: ' + err.message)); }
+}
+
+// ---- theme ----
+const THEMES = ['auto', 'light', 'dark'];
+function setTheme(t) {
+  if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  $('theme').textContent = 'theme: ' + t;
+  try { localStorage.setItem('agent-run-viewer-theme', t); } catch (e) {}
+}
+$('theme').onclick = () => setTheme(THEMES[(THEMES.indexOf($('theme').textContent.slice(7)) + 1) % THEMES.length]);
+try { const t = localStorage.getItem('agent-run-viewer-theme'); if (THEMES.includes(t)) setTheme(t); } catch (e) {}
+
+// ---- start ----
+(async () => {
+  try {
+    const [status, scenarios, configs] = await Promise.all([api('/api/status'), api('/api/scenarios'), api('/api/configs')]);
+    STATUS = status; SCENARIOS = scenarios;
+    fillScenarios(scenarios); fillDefenses(configs);
+    const liveBtn = $('mode').querySelector('[data-mode=live]');
+    liveBtn.disabled = !status.live.available;
+    liveBtn.title = status.live.available ? '' : (status.live.reason || '');
+    updateModeNote();
+    if (status.busy && status.active_run) { setBusy(true); open(status.active_run); }
+    else {
+      const history = await api('/api/runs');  // show the newest finished run rather than an empty diagram
+      if (history.length) { open(history[0].id); setStatus('showing the last run: ' + history[0].id, false); }
+    }
+  } catch (err) { showAlert('Cannot reach the server: ' + err.message); }
+  refreshBudget(); refreshHistory();
+  setInterval(refreshBudget, 20000);
+})();
+}
+</script>
+</div></body>
+</html>

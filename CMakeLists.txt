@@ -45,6 +45,23 @@ if(SANDBOX_WITH_HTTP)
     FetchContent_MakeAvailable(cpr)
 endif()
 
+# cpp-httplib (header-only, MIT): the control panel's local HTTP server. Used ONLY by
+# sandbox_serve (src/serve/HttpServer.cpp); sandbox_core never includes it. Its own CMake
+# project is not built (SOURCE_SUBDIR points at no CMakeLists.txt): only httplib.h is used.
+FetchContent_Declare(httplib
+    URL      https://github.com/yhirose/cpp-httplib/archive/refs/tags/v0.69.0.tar.gz
+    URL_HASH SHA256=b3c60c5bc4c86dfa5b84281229d31c5ac975bc1b99707104fa912f9982e342f1
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    SOURCE_SUBDIR no-cmake-build)
+FetchContent_MakeAvailable(httplib)
+find_package(Threads REQUIRED)
+add_library(sandbox_httplib INTERFACE)
+target_include_directories(sandbox_httplib SYSTEM INTERFACE "${httplib_SOURCE_DIR}")
+target_link_libraries(sandbox_httplib INTERFACE Threads::Threads)
+if(WIN32)
+    target_link_libraries(sandbox_httplib INTERFACE ws2_32)
+endif()
+
 if(SANDBOX_BUILD_TESTS)
     FetchContent_Declare(Catch2
         URL      https://github.com/catchorg/Catch2/archive/refs/tags/v3.8.1.tar.gz
@@ -222,8 +239,31 @@ target_link_libraries(sandbox_core PUBLIC nlohmann_json::nlohmann_json PRIVATE s
 target_compile_features(sandbox_core PUBLIC cxx_std_17)
 
 # ---------------------------------------------------------------------------
-# Command-line app
+# sandbox_serve: the live control panel (sandbox_cli serve). The only target that links
+# cpp-httplib; it never links cpr (the live model comes from the CLI as an LLMClient).
 # ---------------------------------------------------------------------------
+sandbox_embed_file("${CMAKE_CURRENT_SOURCE_DIR}/frontend/live.html" kSandboxLivePage
+                   "${CMAKE_CURRENT_BINARY_DIR}/generated/LivePageBytes.cpp")
+add_library(sandbox_serve STATIC
+    src/serve/RunChannel.cpp
+    src/serve/RunSignals.cpp
+    src/serve/ControlledStrategy.cpp
+    src/serve/SseEventStream.cpp
+    src/serve/ServeCatalog.cpp
+    src/serve/RunRequest.cpp
+    src/serve/RunHistory.cpp
+    src/serve/RecentApiActivity.cpp
+    src/serve/LiveRunGuard.cpp
+    src/serve/EventRelay.cpp
+    src/serve/BudgetMonitor.cpp
+    src/serve/RunController.cpp
+    src/serve/ApiRouter.cpp
+    src/serve/LivePage.cpp
+    src/serve/HttpServer.cpp
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/LivePageBytes.cpp"
+)
+target_link_libraries(sandbox_serve PUBLIC sandbox_core PRIVATE sandbox_httplib sandbox_warnings)
+
 
 # ---------------------------------------------------------------------------
 # sandbox_llm_http: GroqClient and nothing else. The only target that links cpr.
