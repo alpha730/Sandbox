@@ -25,7 +25,7 @@ BINARIES = ["sandbox_cli.exe", "sandbox_smoke.exe", "sandbox_tests.exe"]
 # Everything else the binaries import is a Windows system DLL.
 RUNTIME_DLLS = ["msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"]
 REDIST_GLOB = r"C:\Program Files*\Microsoft Visual Studio\2022\*\VC\Redist\MSVC\*\x64\Microsoft.VC143.CRT"
-SOURCE_PARTS = ["CMakeLists.txt", "include", "src", "apps", "tests", "scripts"]
+SOURCE_PARTS = ["CMakeLists.txt", "cmake", "frontend", "include", "src", "apps", "tests", "scripts"]
 DATA_PARTS = ["configs", "scenarios"]
 DEPENDENCIES = {"nlohmann_json": "3.12.0", "Catch2": "3.8.1", "cpr": "1.15.1"}  # from CMakeLists.txt
 
