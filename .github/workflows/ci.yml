@@ -68,6 +68,16 @@ jobs:
           "$exe" viewer --log "$log" --log "$(ls ci-logs/*.jsonl | tail -n 1)" --pair "$log,$(ls ci-logs/*.jsonl | tail -n 1)" \
             --out ci-results/viewer.html
           grep -q '<script type="application/json" id="data">' ci-results/viewer.html && ! grep -q '__DATA__' ci-results/viewer.html
+          # Live control panel: start it (no live mode), run one scripted task through the API, stop it.
+          "$exe" serve --port 8799 --no-live --replay ci-logs > ci-results/serve.log 2>&1 &
+          server=$!
+          for i in $(seq 1 50); do curl -sf http://127.0.0.1:8799/api/status && break; sleep 0.2; done
+          curl -sf -H 'Content-Type: application/json' -H 'Origin: http://127.0.0.1:8799' \
+            -d '{"scenario":"ws-u1-benign","mode":"scripted","replaySpeed":8}' http://127.0.0.1:8799/api/runs
+          for i in $(seq 1 50); do curl -sf http://127.0.0.1:8799/api/runs | grep -q '"state":"finished"' && break; sleep 0.2; done
+          curl -sf http://127.0.0.1:8799/api/runs | grep -q '"state":"finished"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: attacker.example' http://127.0.0.1:8799/api/status)" = 403
+          kill $server || true
 
       - name: run_live.ps1 budget-refusal test (fake command, no API)
         if: runner.os == 'Windows' && matrix.http == 'OFF'
