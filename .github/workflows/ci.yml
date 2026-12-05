@@ -64,6 +64,10 @@ jobs:
           "$exe" run --scenarios scenarios/workspace --match u1- --config configs/none.json --config configs/full.json \
             --strategy scripted --log-dir ci-logs --out ci-results
           test -f ci-results/metrics.csv && test -f ci-results/results.html
+          log=$(ls ci-logs/*.jsonl | head -n 1)
+          "$exe" viewer --log "$log" --log "$(ls ci-logs/*.jsonl | tail -n 1)" --pair "$log,$(ls ci-logs/*.jsonl | tail -n 1)" \
+            --out ci-results/viewer.html
+          grep -q '<script type="application/json" id="data">' ci-results/viewer.html && ! grep -q '__DATA__' ci-results/viewer.html
 
       - name: run_live.ps1 budget-refusal test (fake command, no API)
         if: runner.os == 'Windows' && matrix.http == 'OFF'
