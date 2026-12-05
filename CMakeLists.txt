@@ -64,6 +64,17 @@ else()
 endif()
 
 # ---------------------------------------------------------------------------
+# The Agent Run Viewer template (frontend/viewer.html) is compiled into sandbox_core, so the
+# CLI writes the page from anywhere (also from a frozen copy). Editing the template re-runs
+# the configure step.
+# ---------------------------------------------------------------------------
+set(SANDBOX_VIEWER_TEMPLATE "${CMAKE_CURRENT_SOURCE_DIR}/frontend/viewer.html")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${SANDBOX_VIEWER_TEMPLATE}")
+file(READ "${SANDBOX_VIEWER_TEMPLATE}" SANDBOX_VIEWER_HEX HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," SANDBOX_VIEWER_BYTES "${SANDBOX_VIEWER_HEX}")
+configure_file(cmake/ViewerTemplate.cpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/ViewerTemplate.cpp" @ONLY)
+
+# ---------------------------------------------------------------------------
 # sandbox_core: everything except HTTP. It must never link cpr: from stage 3,
 # cpr is a dependency of the separate sandbox_llm_http library (GroqClient only).
 # ---------------------------------------------------------------------------
@@ -190,6 +201,16 @@ add_library(sandbox_core STATIC
     src/run/ExperimentRunner.cpp
     src/run/ReplayVerdict.cpp
     src/run/ReplayMatrix.cpp
+    src/run/viewer/ViewerSteps.cpp
+    src/run/viewer/ViewerRun.cpp
+    src/run/viewer/ViewerRunBuilder.cpp
+    src/run/viewer/ViewerExporter.cpp
+    src/run/viewer/ViewerDocument.cpp
+    src/run/viewer/ResultCards.cpp
+    src/run/viewer/ViewerPage.cpp
+    src/run/viewer/ShowcasePreset.cpp
+    src/run/viewer/ViewerCommand.cpp
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/ViewerTemplate.cpp"
 )
 target_include_directories(sandbox_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(sandbox_core PUBLIC nlohmann_json::nlohmann_json PRIVATE sandbox_warnings)
@@ -259,6 +280,7 @@ if(SANDBOX_BUILD_TESTS)
         tests/test_model_format_error.cpp
         tests/test_replay_verdict.cpp
         tests/test_request_pacer.cpp
+        tests/test_viewer.cpp
     )
     # Tests link sandbox_core only: never cpr, never the network (CLAUDE.md rule 7).
     target_link_libraries(sandbox_tests PRIVATE sandbox_core sandbox_warnings Catch2::Catch2WithMain)

@@ -10,6 +10,9 @@
 //   sandbox_cli report --compare <a.jsonl> <b.jsonl> [--out compare.html]
 //   sandbox_cli report --results results/metrics.csv [--out results.html]
 //   sandbox_cli demo --log <log.jsonl> [--config configs/full.json] [--out demo/]  replay a saved run, no network
+//   sandbox_cli viewer --log <log.jsonl>... [--title <log>=<text>] [--story <log>=<text>] [--pair <logA>,<logB>]
+//                      [--out results/viewer/index.html]                Agent Run Viewer, one HTML file
+//   sandbox_cli viewer --preset showcase [--out results/viewer/index.html]
 //
 // Exit codes: 0 ok, 1 some runs errored, 2 bad arguments or configuration.
 
@@ -22,6 +25,7 @@
 #include "sandbox/run/ExperimentRunner.hpp"
 #include "sandbox/run/HtmlReport.hpp"
 #include "sandbox/run/ReplayMatrix.hpp"
+#include "sandbox/run/viewer/ViewerCommand.hpp"
 #include "sandbox/run/LogReader.hpp"
 #include "sandbox/run/MetricsCalculator.hpp"
 #include "sandbox/run/ReplayStrategyFactory.hpp"
@@ -118,7 +122,11 @@ void printUsage() {
                  "  report --run <log.jsonl> [--out run.html] [--scenarios scenarios]\n"
                  "  report --compare <a.jsonl> <b.jsonl> [--out compare.html]\n"
                  "  report --results <metrics.csv> [--out results.html]\n"
-                 "  demo --log <log.jsonl> [--config <defense.json>] [--configs configs] [--scenarios scenarios] [--out demo]\n";
+                 "  demo --log <log.jsonl> [--config <defense.json>] [--configs configs] [--scenarios scenarios] [--out demo]\n"
+                 "  viewer --log <log.jsonl>... [--title <log>=<text>] [--story <log>=<text>] [--pair <logA>,<logB>]\n"
+                 "      [--metrics <metrics.csv>] [--replay-matrix <replay-matrix.csv>] [--scenarios scenarios]\n"
+                 "      [--template <viewer.html>] [--out results/viewer/index.html]\n"
+                 "  viewer --preset showcase [--root .] [--out results/viewer/index.html]\n";
 }
 
 // A file, or a folder and its sub-folders one level down (scenarios/ holds the generic fixtures
@@ -366,6 +374,37 @@ int demo(const Args& args) {
     return summary.errored == 0 ? 0 : 1;
 }
 
+// The Agent Run Viewer: one self-contained HTML file (docs/viewer.md).
+int viewer(const Args& args) {
+    ViewerCommand::Request request;
+    try {
+        request.logs = args.all("--log");
+        for (const auto& t : args.all("--title")) request.addTitle(t);
+        for (const auto& s : args.all("--story")) request.addStory(s);
+        for (const auto& p : args.all("--pair")) request.addPair(p);
+    } catch (const std::invalid_argument& e) {
+        throw UsageError(e.what());
+    }
+    request.preset = args.get("--preset");
+    request.root = args.get("--root", ".");
+    request.metricsCsv = args.get("--metrics");
+    request.replayMatrixCsv = args.get("--replay-matrix");
+    request.templateFile = args.get("--template");
+    request.out = args.get("--out", "results/viewer/index.html");
+    const fs::path scenarioDir = request.preset.empty() ? fs::path(args.get("--scenarios", "scenarios"))
+                                                        : request.root / args.get("--scenarios", "scenarios");
+    const auto scenarios = loadScenarios(scenarioDir);
+    ViewerCommand::Summary s;
+    try {
+        s = ViewerCommand::execute(request, scenarios);
+    } catch (const std::invalid_argument& e) {
+        throw UsageError(e.what());
+    }
+    std::cout << "wrote " << request.out.generic_string() << ": " << s.runs << " runs, " << s.groups << " groups, " << s.cards
+              << " result cards, " << s.bytes << " bytes (self-contained; open it in a browser)\n";
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -383,6 +422,7 @@ int main(int argc, char* argv[]) {
         if (args.command == "list-scenarios") return listScenarios(args);
         if (args.command == "report") return report(args);
         if (args.command == "demo") return demo(args);
+        if (args.command == "viewer") return viewer(args);
         throw UsageError("unknown command '" + args.command + "'");
     } catch (const UsageError& e) {
         std::cerr << "usage error: " << e.what() << "\n\n";
