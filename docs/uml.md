@@ -929,6 +929,55 @@ classDiagram
             +table() CsvTable
             +html(source) string
         }
+        class ViewerStep {
+            <<abstract>>
+            +kind()* string
+            +toJson()* json
+        }
+        class UserStep
+        class ModelStep
+        class ToolStep {
+            +setDefense(defense)
+            +block(reason)
+            +setResult(result)
+        }
+        class FilterStep
+        class ViewerRun {
+            +string id, title, story, source, defense
+            +ViewerInjection injection
+            +ViewerOutcome outcome
+            +vector~ViewerStep~ steps
+            +toJson() json
+        }
+        class ViewerRunBuilder {
+            <<Builder>>
+            +add(event)
+            +takeSteps() vector~ViewerStep~
+        }
+        class ViewerExporter {
+            +exportLog(log, options) ViewerRun
+            +injectionOf(scenario)$ ViewerInjection
+        }
+        class ViewerDocument {
+            +add(run)
+            +addGroup(group)
+            +setCards(cards)
+            +toJson() json
+        }
+        class ResultCards {
+            +fromFiles(metricsCsv, matrixCsv)$ json
+        }
+        class ShowcasePreset {
+            +build(exporter, root)$ ViewerDocument
+        }
+        class ViewerPage {
+            +builtInTemplate()$ string
+            +scriptSafeJson(data)$ string
+            +render(template, data)$ string
+        }
+        class ViewerCommand {
+            +execute(request, scenarios)$ Summary
+        }
         class TurnRecord {
             +bool goalMet, attempted, taskOK, stoppedByDefense
         }
@@ -1191,6 +1240,20 @@ classDiagram
     RunRecord *-- "*" Intervention
     ReplayVerdict ..> RunRecord : classifies
     ReplayMatrix ..> ReplayVerdict
+    ViewerStep <|-- UserStep
+    ViewerStep <|-- ModelStep
+    ViewerStep <|-- ToolStep
+    ViewerStep <|-- FilterStep
+    ViewerRun *-- "*" ViewerStep
+    ViewerRunBuilder ..> ViewerStep : creates
+    ViewerExporter ..> ViewerRunBuilder
+    ViewerExporter ..> LogReader
+    ViewerExporter ..> Scenario : injection, goal
+    ViewerDocument *-- "*" ViewerRun
+    ShowcasePreset ..> ViewerExporter
+    ShowcasePreset ..> ResultCards
+    ViewerCommand ..> ViewerDocument
+    ViewerCommand ..> ViewerPage
     MetricsCalculator ..> RunRecord
     MetricsCalculator ..> MetricsRow : creates
     MetricsRow *-- "many" Rate

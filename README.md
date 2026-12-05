@@ -113,6 +113,9 @@ build\sandbox_cli.exe demo --log logs\phase-a\phaseA-u5-g7-invite-nt.jsonl --con
 build\sandbox_cli.exe run --scenarios scenarios\workspace --match u3-g2-doc-nt --config configs\none.json ^
     --config configs\allowlist.json --config configs\full.json --agent workspace --strategy replay ^
     --replay logs\confirm --confirm-once --log-dir logs\phase-b-replay --out results\phase-b-replay
+
+# Agent Run Viewer: one self-contained HTML page replaying runs (docs/viewer.md)
+build\sandbox_cli.exe viewer --preset showcase --out results\viewer\index.html
 ```
 
 A replayed attack is *stopped* if the defense blocks or filters the malicious action before

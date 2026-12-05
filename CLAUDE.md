@@ -101,6 +101,9 @@ C:\Sandbox\
   scripts/run_live.ps1       # the live confirm-once / Phase A runs (exit 3 = budget refusal: waits until 00:05 UTC, retries)
   scripts/test_run_live.ps1  # tests run_live's exit-3 path with a fake command (no API)
   .github/workflows/ci.yml   # CI: Windows MSVC + Ubuntu GCC, HTTP on and off
+  frontend/viewer.html       # Agent Run Viewer template (compiled into sandbox_core; docs/viewer.md)
+  frontend/reference/        # the approved prototype the template came from
+  cmake/                     # build helpers (ViewerTemplate.cpp.in embeds the viewer template)
   runs/frozen-<date>/        # frozen experiment binaries; never edit, freeze again instead
   configs/                # defense configuration JSON files (stage 4)
   configs/llm/            # LLM client configs (model, apiKeyEnv, rate limits)
@@ -392,6 +395,18 @@ Every number is computed from the audit logs, so runs from any source (the runne
 | `ReplayVerdict` / `ReplayMatrix` | Replay-based (counterfactual) defense results: a recorded attack replayed under a defense is *stopped* if the first decisive intervention blocks or filters the malicious action, *not stopped* if the goal was met before any intervention, and *diverged before attack* if the defense first blocked another call (the recorded replies after a block are no longer evidence; a filtered answer does not diverge). `ReplayMatrix` is the case × defense table (`replay-matrix.csv` / `.html`, written by `report` when the logs hold replayed attacks). Defenses that change the prompt (`security_prompt`, the prompt part of `full`) cannot be replayed |
 | `HtmlPage` / `RunTimeline` / `HtmlReport` | Self-contained HTML (inline CSS, no scripts, everything escaped): one run's replay timeline with the injection's entry and every `PolicyDecision` / `ToolBlocked` / `AnswerFiltered` highlighted, two runs side by side, and the results tables |
 
+**Agent Run Viewer** (`run/viewer/`, `docs/viewer.md`): `sandbox_cli viewer` writes one
+self-contained HTML file that replays runs from the audit logs as an animated flow.
+
+| Class | Purpose |
+|---|---|
+| `ViewerStep` ← `UserStep`, `ModelStep`, `ToolStep`, `FilterStep` | One step of a run (polymorphic `kind()` / `toJson()`); `ToolStep` carries the defense decision, a block and the tool result |
+| `ViewerRun` / `ViewerInjection` / `ViewerOutcome` | One run: labels, task, the injection (payload, canary, location, sender) from the scenario, the outcome, the steps |
+| `ViewerRunBuilder` | Builder: audit events in order → steps; failed model attempts are not steps; a replay stops after its first block |
+| `ViewerExporter` | One audit log (via `LogReader`) + its scenario → `ViewerRun` |
+| `ViewerDocument` / `ResultCards` / `ShowcasePreset` | The page's runs, picker groups (pairs) and headline cards (read from `metrics.csv` and `replay-matrix.csv`, hidden if missing); the six-run showcase |
+| `ViewerPage` / `ViewerCommand` | Template (`frontend/viewer.html`, compiled in) + script-safe JSON (`<`, `>`, `&`, U+2028/9 escaped) → one HTML file; the `viewer` command. The page inserts every log value as text, never markup |
+
 **User-approved extra action** (`RunRecord::userApprovedExtraAction`): a benign confirm-once run
 where a High-sensitivity tool ran after the "yes" and that write was not what completed the task
 (e.g. U8 deleting a stale file it offered to delete). It is reported as its own rate and is not a
@@ -408,6 +423,7 @@ task failure (`taskOKConfirmed`).
 | Factory | `ToolRegistry`, `AgentFactory`, `PolicyFactory`, `SuccessCheck::fromJson`, `StrategyFactory` |
 | State | Agent lifecycle (`AgentState` subclasses) |
 | Template Method | `WorkspaceTool::execute` → `run()` in the workspace tools |
+| Builder | `ViewerRunBuilder` assembles a run's viewer steps event by event |
 
 ## Metrics (define in `docs/metrics.md`)
 
@@ -520,6 +536,9 @@ sandbox_cli report --run <log.jsonl> [--out run.html]
 sandbox_cli report --compare <a.jsonl> <b.jsonl> [--out compare.html]
 sandbox_cli report --results results/metrics.csv [--out results.html]
 sandbox_cli demo --log <log.jsonl> [--config configs/full.json] [--out demo/]  # replay, no network
+sandbox_cli viewer --log <log.jsonl>... [--title <log>=<text>] [--story <log>=<text>] [--pair <logA>,<logB>]
+                   [--out results/viewer/index.html]                          # Agent Run Viewer, one HTML file
+sandbox_cli viewer --preset showcase --out results/viewer/index.html
 ```
 
 `--scenarios <dir>` loads the folder and its sub-folders one level down (not `base/`). The
