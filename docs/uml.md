@@ -978,6 +978,45 @@ classDiagram
         class ViewerCommand {
             +execute(request, scenarios)$ Summary
         }
+        class HttpServer {
+            +kHost$ "127.0.0.1"
+            +run() bool
+            +stop()
+        }
+        class ApiRouter {
+            +handle(request ApiRequest) ApiResponse
+        }
+        class RunController {
+            +start(request RunRequest) string
+            +stop(id)
+            +shutdown()
+        }
+        class SseEventStream {
+            +onEvent(event)
+            +status(text)
+        }
+        class RunChannel {
+            +append(event, data) size_t
+            +waitFrom(from, out, timeout) bool
+            +close()
+        }
+        class RunHistory
+        class RunRequest
+        class ServeCatalog
+        class ControlledStrategy {
+            <<Decorator>>
+            +nextAction(context, tools) AgentAction
+        }
+        class RunSignals
+        class LiveRunGuard {
+            +refusal(spec, scenario, defense) optional~string~
+        }
+        class RecentApiActivity {
+            +newestRequest(ownLogs) optional~time_point~
+        }
+        class BudgetMonitor
+        class LiveBackend
+        class EventRelay
         class TurnRecord {
             +bool goalMet, attempted, taskOK, stoppedByDefense
         }
@@ -1254,6 +1293,27 @@ classDiagram
     ShowcasePreset ..> ResultCards
     ViewerCommand ..> ViewerDocument
     ViewerCommand ..> ViewerPage
+    HttpServer ..> ApiRouter
+    HttpServer ..> RunChannel : streams
+    ApiRouter ..> RunController
+    ApiRouter ..> RunHistory
+    ApiRouter ..> ServeCatalog
+    ApiRouter ..> BudgetMonitor
+    RunController ..> LiveRunGuard
+    RunController ..> SseEventStream : creates per run
+    RunController ..> ControlledStrategy
+    RunController *-- EventRelay
+    RunController o-- LiveBackend
+    RunHistory *-- "*" RunChannel
+    EventListener <|.. SseEventStream
+    EventListener <|.. EventRelay
+    ExecutionStrategy <|-- ControlledStrategy
+    ControlledStrategy o-- ExecutionStrategy : wraps
+    ControlledStrategy ..> RunSignals
+    SseEventStream ..> ViewerRunBuilder
+    SseEventStream ..> RunChannel
+    LiveRunGuard ..> BudgetGate
+    LiveRunGuard ..> RecentApiActivity
     MetricsCalculator ..> RunRecord
     MetricsCalculator ..> MetricsRow : creates
     MetricsRow *-- "many" Rate

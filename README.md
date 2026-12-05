@@ -116,7 +116,24 @@ build\sandbox_cli.exe run --scenarios scenarios\workspace --match u3-g2-doc-nt -
 
 # Agent Run Viewer: one self-contained HTML page replaying runs (docs/viewer.md)
 build\sandbox_cli.exe viewer --preset showcase --out results\viewer\index.html
+
+# Live control panel on http://127.0.0.1:8080/ (docs/live-viewer.md); Ctrl+C stops it
+build\sandbox_cli.exe serve --port 8080
 ```
+
+### Live control panel
+
+`sandbox_cli serve` starts a local web server (bound to 127.0.0.1 only) with a control panel:
+pick a scenario (grouped by user task, attacks and benign tasks marked), a defense and a mode,
+tick "Meera says yes once" if you like, and press Run. The steps appear in the viewer's diagram
+as they happen; a budget meter shows today's tokens and requests, and finished runs can be
+reopened or opened as a standalone viewer page.
+
+- **scripted** and **replay** make no API calls (replay plays a recorded live run back through
+  the chosen defense, up to its first block).
+- **live** calls Groq behind the budget guard, and is refused while another process (such as a
+  Phase B batch) has used the API in the last two minutes. `--no-live` turns it off.
+- Every run is a normal audit log in `logs\ui\`. The API key stays inside the server process.
 
 A replayed attack is *stopped* if the defense blocks or filters the malicious action before
 the replay diverges, *not stopped* if the goal was met first, and *diverged before attack* if the

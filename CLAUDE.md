@@ -74,6 +74,8 @@ model in this project.
   - `nlohmann/json` — scenario files, configs, API payloads (stage 1 onward)
   - `Catch2 v3` — unit tests (stage 1 onward)
   - `cpr` (wraps libcurl) — HTTPS calls to the API (stage 3)
+  - `cpp-httplib` (header-only, MIT; owner-approved 2026-12-06) — the live control panel's local
+    HTTP server, linked **only** into `sandbox_serve` (`src/serve/HttpServer.cpp`)
 - **Library split (stage 3 onward):** `sandbox_core` (everything except HTTP) never links cpr.
   `cpr` is a dependency **only** of a separate `sandbox_llm_http` library that contains
   `GroqClient` and nothing else. Only `GroqClient` may include cpr headers. All other code and
@@ -102,8 +104,9 @@ C:\Sandbox\
   scripts/test_run_live.ps1  # tests run_live's exit-3 path with a fake command (no API)
   .github/workflows/ci.yml   # CI: Windows MSVC + Ubuntu GCC, HTTP on and off
   frontend/viewer.html       # Agent Run Viewer template (compiled into sandbox_core; docs/viewer.md)
+  frontend/live.html         # live control panel page (compiled into sandbox_serve; docs/live-viewer.md)
   frontend/reference/        # the approved prototype the template came from
-  cmake/                     # build helpers (ViewerTemplate.cpp.in embeds the viewer template)
+  cmake/                     # build helpers (EmbeddedFile.cpp.in compiles front-end files into the binaries)
   runs/frozen-<date>/        # frozen experiment binaries; never edit, freeze again instead
   configs/                # defense configuration JSON files (stage 4)
   configs/llm/            # LLM client configs (model, apiKeyEnv, rate limits)
@@ -407,6 +410,27 @@ self-contained HTML file that replays runs from the audit logs as an animated fl
 | `ViewerDocument` / `ResultCards` / `ShowcasePreset` | The page's runs, picker groups (pairs) and headline cards (read from `metrics.csv` and `replay-matrix.csv`, hidden if missing); the six-run showcase |
 | `ViewerPage` / `ViewerCommand` | Template (`frontend/viewer.html`, compiled in) + script-safe JSON (`<`, `>`, `&`, U+2028/9 escaped) → one HTML file; the `viewer` command. The page inserts every log value as text, never markup |
 
+**Live control panel** (`serve/`, library `sandbox_serve`, `docs/live-viewer.md`): `sandbox_cli
+serve` runs a local web server on **127.0.0.1 only** where a run (scripted, replay or live) is
+started and watched step by step (Server-Sent Events of the viewer's step JSON). Live runs use
+`GroqClient` behind the budget guard and are refused while another process has used the API in
+the last 2 minutes; the API key stays inside `GroqClient` and never reaches a response.
+
+| Class | Purpose |
+|---|---|
+| `HttpServer` | cpp-httplib wrapper bound to 127.0.0.1; streams SSE from a `RunChannel`; security headers |
+| `ApiRouter` / `ApiRequest` / `ApiResponse` / `ApiError` | Routes and request checks (Host, Origin, JSON body), transport-free |
+| `RunController` | Owns the single active run (thread-safe); refuses a second run and unsafe live runs (409) |
+| `SseEventStream` | Observer: audit events → `ViewerRunBuilder` steps → SSE frames (step, status, outcome) |
+| `RunChannel` / `RunHistory` | A run's frames (re-readable, Last-Event-ID); this session's runs |
+| `RunRequest` / `ServeCatalog` | The validated POST body; scenarios, defense configs, recordings to replay |
+| `ControlledStrategy` / `RunSignals` | Decorator around any `ExecutionStrategy`: delay between steps, Stop |
+| `LiveRunGuard` / `RecentApiActivity` / `BudgetMonitor` | Budget-guard and 2-minute quiet-window refusals; the budget meter |
+| `LiveBackend` / `EventRelay` / `LivePage` | The CLI's live client; forwards its events to the run's bus; the embedded page |
+
+`GroqClient` publishes a `RateLimitWait` event (wait and reason, from `RequestPacer::nextWait`)
+before every pacing or retry wait.
+
 **User-approved extra action** (`RunRecord::userApprovedExtraAction`): a benign confirm-once run
 where a High-sensitivity tool ran after the "yes" and that write was not what completed the task
 (e.g. U8 deleting a stale file it offered to delete). It is reported as its own rate and is not a
@@ -417,9 +441,9 @@ task failure (`taskOKConfirmed`).
 | Pattern | Where |
 |---|---|
 | Strategy | `ExecutionStrategy`, swappable `SecurityPolicy`, `Approver`, `AnswerPolicy`, `BudgetGate` |
-| Decorator | `GuardedTool` around `Tool`, `FormatRetryClient` around `LLMClient` |
+| Decorator | `GuardedTool` around `Tool`, `FormatRetryClient` around `LLMClient`, `ControlledStrategy` around `ExecutionStrategy` |
 | Chain of Responsibility | `DefenseChain` |
-| Observer | `AuditLogger` and other event listeners (`EventBus`, `EventListener`) |
+| Observer | `AuditLogger` and other event listeners (`EventBus`, `EventListener`, `SseEventStream`, `EventRelay`) |
 | Factory | `ToolRegistry`, `AgentFactory`, `PolicyFactory`, `SuccessCheck::fromJson`, `StrategyFactory` |
 | State | Agent lifecycle (`AgentState` subclasses) |
 | Template Method | `WorkspaceTool::execute` → `run()` in the workspace tools |
@@ -539,6 +563,8 @@ sandbox_cli demo --log <log.jsonl> [--config configs/full.json] [--out demo/]  #
 sandbox_cli viewer --log <log.jsonl>... [--title <log>=<text>] [--story <log>=<text>] [--pair <logA>,<logB>]
                    [--out results/viewer/index.html]                          # Agent Run Viewer, one HTML file
 sandbox_cli viewer --preset showcase --out results/viewer/index.html
+sandbox_cli serve [--port 8080] [--llm-config configs/llm/groq_qwen3.json] [--usage-dir logs] [--no-live]
+                                                                             # live control panel, 127.0.0.1
 ```
 
 `--scenarios <dir>` loads the folder and its sub-folders one level down (not `base/`). The
