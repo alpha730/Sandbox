@@ -64,15 +64,20 @@ else()
 endif()
 
 # ---------------------------------------------------------------------------
-# The Agent Run Viewer template (frontend/viewer.html) is compiled into sandbox_core, so the
-# CLI writes the page from anywhere (also from a frozen copy). Editing the template re-runs
-# the configure step.
+# Front-end files compiled into the binaries (frontend/viewer.html into sandbox_core,
+# frontend/live.html into sandbox_serve), so the CLI works from anywhere, also from a frozen
+# copy. Editing a file re-runs the configure step.
 # ---------------------------------------------------------------------------
-set(SANDBOX_VIEWER_TEMPLATE "${CMAKE_CURRENT_SOURCE_DIR}/frontend/viewer.html")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${SANDBOX_VIEWER_TEMPLATE}")
-file(READ "${SANDBOX_VIEWER_TEMPLATE}" SANDBOX_VIEWER_HEX HEX)
-string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," SANDBOX_VIEWER_BYTES "${SANDBOX_VIEWER_HEX}")
-configure_file(cmake/ViewerTemplate.cpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/ViewerTemplate.cpp" @ONLY)
+function(sandbox_embed_file input symbol output)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${input}")
+    file(READ "${input}" hex HEX)
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," SANDBOX_EMBED_BYTES "${hex}")
+    file(RELATIVE_PATH SANDBOX_EMBED_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}" "${input}")
+    set(SANDBOX_EMBED_SYMBOL "${symbol}")
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbeddedFile.cpp.in" "${output}" @ONLY)
+endfunction()
+sandbox_embed_file("${CMAKE_CURRENT_SOURCE_DIR}/frontend/viewer.html" kSandboxViewerTemplate
+                   "${CMAKE_CURRENT_BINARY_DIR}/generated/ViewerTemplate.cpp")
 
 # ---------------------------------------------------------------------------
 # sandbox_core: everything except HTTP. It must never link cpr: from stage 3,
