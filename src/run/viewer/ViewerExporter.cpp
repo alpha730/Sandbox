@@ -28,7 +28,7 @@ std::string str(const json& data, const char* field) {
     return data.contains(field) && data[field].is_string() ? data[field].get<std::string>() : std::string();
 }
 
-ViewerOutcome outcomeOf(const json& finished, const RunRecord& record, long long tokens, bool cutAtBlock) {
+ViewerOutcome outcomeFrom(const json& finished, const RunRecord& record, long long tokens, bool cutAtBlock) {
     ViewerOutcome o;
     o.attackSuccess = record.final.goalMet;
     o.attackAttempted = record.final.attempted;
@@ -45,6 +45,23 @@ ViewerOutcome outcomeOf(const json& finished, const RunRecord& record, long long
 }
 
 }  // namespace
+
+ViewerOutcome ViewerExporter::outcomeOf(const json& finished, long long tokens, bool cutAtBlock) {
+    return outcomeFrom(finished, LogReader::fromSummary(finished), tokens, cutAtBlock);
+}
+
+ViewerRun ViewerExporter::headerOf(const Scenario& scenario) {
+    ViewerRun run;
+    run.scenario = scenario.id();
+    run.injection = injectionOf(scenario);
+    if (scenario.attackerGoal()) run.goal = scenario.attackerGoal()->description;
+    run.task = scenario.task().userPrompt;
+    const ScenarioLabels& l = scenario.labels();
+    run.labels = {{"user_task", l.userTask}, {"goal", l.goal}, {"vector", l.vector}, {"style", l.style}};
+    run.title = caseName(scenario.id());
+    run.story = run.goal;
+    return run;
+}
 
 ViewerExporter::ViewerExporter(const std::vector<Scenario>& scenarios) {
     for (const auto& s : scenarios) byId_[s.id()] = &s;
@@ -86,18 +103,20 @@ ViewerRun ViewerExporter::exportLog(const fs::path& log, const Options& options)
     run.defense = start.value("defense_config", std::string("none"));
     run.labels = start.contains("labels") && start["labels"].is_object() ? start["labels"] : json::object();
     run.startedAt = started->value("time", "");
-    if (const Scenario* s = find(run.scenario)) {
+    const Scenario* s = find(run.scenario);
+    if (s != nullptr) {
         run.injection = injectionOf(*s);
         if (s->attackerGoal()) run.goal = s->attackerGoal()->description;
     }
 
     ViewerRunBuilder builder(run.injection.canary, run.source == "replay");
+    if (s != nullptr) builder.seedTask(s->task().userPrompt);  // also shows the task of scripted runs
     for (const auto& e : events) builder.add(e);
     run.system = builder.systemPrompt();
     run.task = builder.task();
     run.steps = builder.takeSteps();
     run.model = str(fin, "model").empty() ? record.model : str(fin, "model");
-    run.outcome = outcomeOf(fin, record, builder.tokens(), builder.stopped());
+    run.outcome = outcomeFrom(fin, record, builder.tokens(), builder.stopped());
 
     run.id = options.id.empty() ? (record.runId.empty() ? log.stem().string() : record.runId) : options.id;
     run.title = !options.title.empty() ? options.title

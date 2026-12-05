@@ -26,6 +26,14 @@ public:
         : canary_(std::move(canary)), stopAtFirstBlock_(stopAtFirstBlock) {}
 
     void add(const nlohmann::json& event);  // {"type": ..., "data": {...}}
+    // Start with Meera's task from the scenario (a scripted run sends no LLMRequest); the first
+    // LLMRequest then only supplies the system prompt.
+    void seedTask(const std::string& task);
+
+    // Streaming (the live control panel): the steps so far, and which one the last add()
+    // created or changed (-1 if none).
+    const std::vector<std::unique_ptr<ViewerStep>>& steps() const { return steps_; }
+    int lastTouched() const { return lastTouched_; }
 
     bool stopped() const { return stopped_; }
     bool blocked() const { return blocked_; }
@@ -48,6 +56,8 @@ private:
     bool stopped_ = false;
     bool blocked_ = false;
     bool sawRequest_ = false;
+    bool taskSeeded_ = false;
+    int lastTouched_ = -1;
     std::string system_, task_;
     long long tokens_ = 0;
     std::vector<std::unique_ptr<ViewerStep>> steps_;

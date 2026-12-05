@@ -30,6 +30,8 @@ struct ViewerOutcome {
     bool confirm = false;             // the "yes" was sent
     long long tokens = 0;
     std::optional<std::string> finalAnswer;  // none for a replay cut at its first block
+
+    nlohmann::json toJson() const;
 };
 
 // One run as the Agent Run Viewer shows it. JSON fields: docs/viewer.md.

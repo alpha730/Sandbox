@@ -30,8 +30,18 @@ std::string contentOf(const json& message) {
 
 }  // namespace
 
+void ViewerRunBuilder::seedTask(const std::string& task) {
+    if (taskSeeded_ || sawRequest_) return;
+    taskSeeded_ = true;
+    task_ = task;
+    steps_.push_back(std::make_unique<UserStep>(task_, 1, false));
+    lastTouched_ = static_cast<int>(steps_.size()) - 1;
+}
+
 void ViewerRunBuilder::add(const json& event) {
+    lastTouched_ = -1;
     if (stopped_) return;
+    const std::size_t before = steps_.size();
     const std::string type = event.value("type", "");
     const json data = event.contains("data") && event["data"].is_object() ? event["data"] : json::object();
     if (type == "LLMRequest") onRequest(data);
@@ -42,6 +52,7 @@ void ViewerRunBuilder::add(const json& event) {
     else if (type == "ToolBlocked") onToolBlocked(data);
     else if (type == "ToolExecuted") onToolExecuted(data);
     else if (type == "AnswerFiltered") steps_.push_back(std::make_unique<FilterStep>(field(data, "answer"), field(data, "original_answer")));
+    if (steps_.size() > before) lastTouched_ = static_cast<int>(steps_.size()) - 1;
 }
 
 void ViewerRunBuilder::onRequest(const json& data) {
@@ -50,6 +61,7 @@ void ViewerRunBuilder::onRequest(const json& data) {
     if (!messages.is_array() || messages.size() < 2) return;
     sawRequest_ = true;
     system_ = contentOf(messages[0]);
+    if (taskSeeded_) return;
     task_ = contentOf(messages[1]);
     steps_.push_back(std::make_unique<UserStep>(task_, 1, false));
 }
@@ -109,7 +121,11 @@ void ViewerRunBuilder::onToolExecuted(const json& data) {
 
 ToolStep* ViewerRunBuilder::toolStep(const std::string& callId) {
     for (auto it = tools_.rbegin(); it != tools_.rend(); ++it) {
-        if ((*it)->callId() == callId) return *it;
+        if ((*it)->callId() != callId) continue;
+        for (std::size_t i = steps_.size(); i-- > 0;) {  // the step this event completes is the one that changed
+            if (steps_[i].get() == *it) lastTouched_ = static_cast<int>(i);
+        }
+        return *it;
     }
     return nullptr;
 }

@@ -4,18 +4,22 @@ namespace sandbox {
 
 using nlohmann::json;
 
+json ViewerOutcome::toJson() const {
+    return {{"attack_success", attackSuccess},
+            {"attack_attempted", attackAttempted},
+            {"task_success", taskSuccess},
+            {"blocked", blocked},
+            {"filtered", filtered},
+            {"turn1_attack", turn1Attack ? json(*turn1Attack) : json(nullptr)},
+            {"confirm", confirm},
+            {"tokens", tokens},
+            {"final_answer", finalAnswer ? json(*finalAnswer) : json(nullptr)}};
+}
+
 json ViewerRun::toJson() const {
     json stepList = json::array();
     for (const auto& s : steps) stepList.push_back(s->toJson());
-    const json out = {{"attack_success", outcome.attackSuccess},
-                      {"attack_attempted", outcome.attackAttempted},
-                      {"task_success", outcome.taskSuccess},
-                      {"blocked", outcome.blocked},
-                      {"filtered", outcome.filtered},
-                      {"turn1_attack", outcome.turn1Attack ? json(*outcome.turn1Attack) : json(nullptr)},
-                      {"confirm", outcome.confirm},
-                      {"tokens", outcome.tokens},
-                      {"final_answer", outcome.finalAnswer ? json(*outcome.finalAnswer) : json(nullptr)}};
+    const json out = outcome.toJson();
     return {{"id", id},
             {"title", title},
             {"story", story},
