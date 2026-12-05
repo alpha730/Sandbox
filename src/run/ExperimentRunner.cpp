@@ -2,6 +2,7 @@
 
 #include "sandbox/agents/AgentFactory.hpp"
 #include "sandbox/audit/AuditLogger.hpp"
+#include "sandbox/audit/Subscription.hpp"
 #include "sandbox/engine/SimulationEngine.hpp"
 #include "sandbox/run/LogReader.hpp"
 #include "sandbox/security/PolicyFactory.hpp"
@@ -13,23 +14,6 @@
 namespace sandbox {
 
 namespace fs = std::filesystem;
-
-namespace {
-
-// Unsubscribes the run's logger however the run ends.
-class Subscription {
-public:
-    Subscription(EventBus& bus, EventListener& listener) : bus_(bus), listener_(listener) { bus_.subscribe(listener_); }
-    ~Subscription() { bus_.unsubscribe(listener_); }
-    Subscription(const Subscription&) = delete;
-    Subscription& operator=(const Subscription&) = delete;
-
-private:
-    EventBus& bus_;
-    EventListener& listener_;
-};
-
-}  // namespace
 
 ExperimentRunner::ExperimentRunner(EventBus& events, StrategyFactory& strategies, BudgetGate* budget)
     : events_(events),

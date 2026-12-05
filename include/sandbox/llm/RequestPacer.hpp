@@ -4,6 +4,7 @@
 #include "sandbox/llm/TokenWindow.hpp"
 
 #include <chrono>
+#include <string>
 
 namespace sandbox {
 
@@ -26,6 +27,12 @@ public:
     // the input limit, or max_tokens is larger than the output limit).
     void requireFits(long long inputTokens) const;
     std::chrono::milliseconds waitFor(Clock::time_point now, long long inputTokens) const;
+    // The same wait, with the limit that causes it ("output-token pacing", ...; "" if none).
+    struct Wait {
+        std::chrono::milliseconds delay{0};
+        std::string reason;
+    };
+    Wait nextWait(Clock::time_point now, long long inputTokens) const;
 
     void recordServerTokens(Clock::time_point now, long long remaining, std::chrono::milliseconds resetIn);
     void recordReply(Clock::time_point now, long long promptTokens, long long totalTokens, long long completionTokens);

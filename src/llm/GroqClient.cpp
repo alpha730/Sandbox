@@ -110,6 +110,7 @@ LLMResponse GroqClient::complete(const std::vector<Message>& messages, const std
             throw LLMError("Groq request failed (HTTP " + std::to_string(reply.status) + "; " + decision.reason +
                            "): " + withoutKey(detail));
         }
+        publishWait(decision.delay, decision.reason);
         std::this_thread::sleep_for(decision.delay);
     }
 }
@@ -145,8 +146,14 @@ long long GroqClient::estimateInputTokens(std::size_t bodyChars) const {
 }
 
 void GroqClient::paceFor(long long inputTokens) {
-    const auto wait = pacer_.waitFor(RequestPacer::Clock::now(), inputTokens);
-    if (wait.count() > 0) std::this_thread::sleep_for(wait);
+    const RequestPacer::Wait wait = pacer_.nextWait(RequestPacer::Clock::now(), inputTokens);
+    if (wait.delay.count() <= 0) return;
+    publishWait(wait.delay, wait.reason);
+    std::this_thread::sleep_for(wait.delay);
+}
+
+void GroqClient::publishWait(milliseconds delay, const std::string& reason) {
+    if (events_ != nullptr) events_->publish(EventType::RateLimitWait, {{"wait_ms", delay.count()}, {"reason", reason}});
 }
 
 void GroqClient::recordUsage(const HttpReply& reply, std::size_t bodyChars) {

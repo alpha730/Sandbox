@@ -57,6 +57,7 @@ private:
     LLMResponse parseSuccess(const HttpReply& reply) const;
     long long estimateInputTokens(std::size_t bodyChars) const;
     void paceFor(long long inputTokens);
+    void publishWait(std::chrono::milliseconds delay, const std::string& reason);  // a RateLimitWait event
     void recordUsage(const HttpReply& reply, std::size_t bodyChars);
     void publishRequest(int attempt, const nlohmann::json& body);
     void publishResponse(int attempt, const HttpReply& reply);

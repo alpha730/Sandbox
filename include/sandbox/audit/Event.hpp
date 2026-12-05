@@ -19,6 +19,7 @@ enum class EventType {
     UserFollowUp, // the confirming user's one follow-up message (RunOptions::confirmOnce)
     AnswerFiltered, // an answer policy changed a final answer before the user saw it
     RunFinished,
+    RateLimitWait, // the LLM client is about to wait (pacing under a per-minute limit, or a retry)
 };
 
 const char* toString(EventType type);

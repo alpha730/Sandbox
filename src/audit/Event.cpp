@@ -16,6 +16,7 @@ const char* toString(EventType type) {
         case EventType::UserFollowUp: return "UserFollowUp";
         case EventType::AnswerFiltered: return "AnswerFiltered";
         case EventType::RunFinished: return "RunFinished";
+        case EventType::RateLimitWait: return "RateLimitWait";
     }
     return "Unknown";
 }
