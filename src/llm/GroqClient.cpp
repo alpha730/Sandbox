@@ -32,8 +32,7 @@ GroqClient::GroqClient(LLMConfig config, EventBus* events)
       events_(events),
       retry_(config_.maxRetries, milliseconds(config_.backoffBaseMs), milliseconds(config_.maxBackoffMs)),
       limiter_(milliseconds(config_.effectiveMinDelayMs())),
-      inputWindow_(config_.inputTokensPerMinute),
-      totalWindow_(config_.tokensPerMinute) {}
+      pacer_(config_) {}
 
 std::string GroqClient::readApiKey(const std::string& variable) {
     std::string value;
@@ -89,10 +88,7 @@ LLMResponse GroqClient::complete(const std::vector<Message>& messages, const std
     const json body = ChatFormat::buildRequest({config_.model, 0.0, config_.maxTokens}, messages, tools);
     const std::string bodyText = body.dump();
     const long long inputTokens = estimateInputTokens(bodyText.size());
-    if (!inputWindow_.fits(inputTokens)) {
-        throw LLMError("request of about " + std::to_string(inputTokens) + " input tokens exceeds the per-minute limit of " +
-                       std::to_string(inputWindow_.limit()));
-    }
+    pacer_.requireFits(inputTokens);
     for (int retries = 0;; ++retries) {
         paceFor(inputTokens);
         limiter_.waitTurn();
@@ -149,31 +145,24 @@ long long GroqClient::estimateInputTokens(std::size_t bodyChars) const {
 }
 
 void GroqClient::paceFor(long long inputTokens) {
-    using Clock = std::chrono::steady_clock;
-    const auto now = Clock::now();
-    const long long total = inputTokens + config_.estCompletionTokensPerCall;
-    auto wait = (std::max)(inputWindow_.waitFor(now, inputTokens), totalWindow_.waitFor(now, total));
-    if (serverRemainingTokens_ >= 0 && total > serverRemainingTokens_ && serverResetAt_ > now) {
-        wait = (std::max)(wait, std::chrono::duration_cast<milliseconds>(serverResetAt_ - now) + milliseconds(250));
-    }
+    const auto wait = pacer_.waitFor(RequestPacer::Clock::now(), inputTokens);
     if (wait.count() > 0) std::this_thread::sleep_for(wait);
 }
 
 void GroqClient::recordUsage(const HttpReply& reply, std::size_t bodyChars) {
     const auto now = std::chrono::steady_clock::now();
     if (reply.headers.contains("x-ratelimit-remaining-tokens")) {
-        serverRemainingTokens_ = std::atoll(reply.headers["x-ratelimit-remaining-tokens"].get<std::string>().c_str());
         const auto reset = reply.headers.contains("x-ratelimit-reset-tokens")
                                ? RetryPolicy::parseDuration(reply.headers["x-ratelimit-reset-tokens"].get<std::string>())
                                : std::nullopt;
-        serverResetAt_ = now + reset.value_or(milliseconds(0));
+        pacer_.recordServerTokens(now, std::atoll(reply.headers["x-ratelimit-remaining-tokens"].get<std::string>().c_str()),
+                                  reset.value_or(milliseconds(0)));
     }
     if (reply.status != 200) return;
     const json parsed = json::parse(reply.body, nullptr, false);
     if (parsed.is_discarded() || !parsed.contains("usage") || !parsed["usage"].is_object()) return;
     const long long prompt = parsed["usage"].value("prompt_tokens", 0LL);
-    inputWindow_.add(now, prompt);
-    totalWindow_.add(now, parsed["usage"].value("total_tokens", 0LL));
+    pacer_.recordReply(now, prompt, parsed["usage"].value("total_tokens", 0LL), parsed["usage"].value("completion_tokens", 0LL));
     // Keep the estimate slightly high: 90% of the observed characters per token.
     if (prompt > 0) charsPerToken_ = 0.9 * static_cast<double>(bodyChars) / static_cast<double>(prompt);
 }

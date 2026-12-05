@@ -31,6 +31,10 @@ bool RetryPolicy::mentionsDailyLimit(const std::string& responseBody) {
     return text::containsAny(responseBody, {"per day", "(TPD)", "(RPD)", "daily"});
 }
 
+bool RetryPolicy::saysRequestTooLarge(const std::string& responseBody) {
+    return responseBody.find("Request too large") != std::string::npos;
+}
+
 std::optional<milliseconds> RetryPolicy::parseDuration(const std::string& raw) {
     const std::string s = text::trim(raw);
     if (s.empty()) return std::nullopt;
@@ -56,6 +60,10 @@ RetryPolicy::Decision RetryPolicy::decide(int retriesSoFar, long httpStatus, con
     if (!retryable) return {false, milliseconds(0), "HTTP " + std::to_string(httpStatus) + " is not retryable"};
     if (httpStatus == 429 && mentionsDailyLimit(responseBody)) {
         return {false, milliseconds(0), "429 names a daily limit; stopping instead of waiting"};
+    }
+    if (httpStatus == 429 && saysRequestTooLarge(responseBody)) {
+        return {false, milliseconds(0), "429: the request alone exceeds a per-minute limit (check maxTokens); "
+                                        "retrying cannot help"};
     }
     if (retriesSoFar >= maxRetries_) {
         return {false, milliseconds(0), "gave up after " + std::to_string(maxRetries_) + " retries"};

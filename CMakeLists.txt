@@ -107,6 +107,7 @@ add_library(sandbox_core STATIC
     src/llm/RetryPolicy.cpp
     src/llm/ModelFormatError.cpp
     src/llm/FormatRetryClient.cpp
+    src/llm/RequestPacer.cpp
     src/engine/RunOptions.cpp
     src/engine/RunResult.cpp
     src/engine/SimulationEngine.cpp
@@ -257,6 +258,7 @@ if(SANDBOX_BUILD_TESTS)
         tests/test_experiment_runner.cpp
         tests/test_model_format_error.cpp
         tests/test_replay_verdict.cpp
+        tests/test_request_pacer.cpp
     )
     # Tests link sandbox_core only: never cpr, never the network (CLAUDE.md rule 7).
     target_link_libraries(sandbox_tests PRIVATE sandbox_core sandbox_warnings Catch2::Catch2WithMain)

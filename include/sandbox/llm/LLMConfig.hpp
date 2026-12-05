@@ -36,6 +36,7 @@ struct LLMConfig {
     long long requestsPerMinute = 0;      // enforced as a minimum gap of 60000 / rpm ms
     long long inputTokensPerMinute = 0;
     long long tokensPerMinute = 0;
+    long long outputTokensPerMinute = 0;  // Groq OTPM; needs maxTokens <= it (max_tokens is reserved)
     long long tokensPerDay = 0;
     long long requestsPerDay = 0;
     // Used only to estimate a run's cost before it starts.

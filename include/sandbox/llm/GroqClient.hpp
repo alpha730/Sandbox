@@ -7,8 +7,8 @@
 #include "sandbox/llm/LLMClient.hpp"
 #include "sandbox/llm/LLMConfig.hpp"
 #include "sandbox/llm/RateLimiter.hpp"
+#include "sandbox/llm/RequestPacer.hpp"
 #include "sandbox/llm/RetryPolicy.hpp"
-#include "sandbox/llm/TokenWindow.hpp"
 
 #include <string>
 
@@ -24,9 +24,10 @@ namespace sandbox {
 //    token usage).
 //  - requireModelAvailable() checks the account's model list; callers run it before each
 //    live run.
-//  - Requests are paced to stay under the per-minute token limits (config
-//    inputTokensPerMinute / tokensPerMinute, and the x-ratelimit-remaining-tokens header), so
-//    429s are the exception; see RetryPolicy for what happens when one arrives anyway.
+//  - Requests are paced to stay under the per-minute token limits (RequestPacer: config
+//    inputTokensPerMinute / tokensPerMinute / outputTokensPerMinute with max_tokens reserved,
+//    and the x-ratelimit-remaining-tokens header), so 429s are the exception; see RetryPolicy
+//    for what happens when one arrives anyway.
 class GroqClient final : public LLMClient {
 public:
     // Throws ConfigError naming the variable if it is missing or empty, and if the config is
@@ -67,11 +68,8 @@ private:
     EventBus* events_;
     RetryPolicy retry_;
     RateLimiter limiter_;
-    TokenWindow inputWindow_;
-    TokenWindow totalWindow_;
+    RequestPacer pacer_;
     double charsPerToken_ = 3.0;  // calibrated from each reply's prompt_tokens
-    long long serverRemainingTokens_ = -1;  // from x-ratelimit-remaining-tokens (-1 = unknown)
-    std::chrono::steady_clock::time_point serverResetAt_{};
 };
 
 }  // namespace sandbox

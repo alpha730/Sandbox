@@ -24,7 +24,7 @@ int intInRange(const JsonField& root, const char* key, int fallback, int low, in
 LLMConfig LLMConfig::fromJson(const JsonField& root) {
     root.allowOnly({"provider", "model", "apiKeyEnv", "baseUrl", "modelsUrl", "available", "note", "minDelayMs",
                     "maxRetries", "formatRetries", "backoffBaseMs", "maxBackoffMs", "timeoutMs", "maxTokens", "requestsPerMinute",
-                    "inputTokensPerMinute", "limitSources",
+                    "inputTokensPerMinute", "outputTokensPerMinute", "limitSources",
                     "tokensPerMinute", "tokensPerDay", "requestsPerDay", "estStepGrowthTokens",
                     "estCompletionTokensPerCall"});
     LLMConfig c;
@@ -59,13 +59,19 @@ LLMConfig LLMConfig::fromJson(const JsonField& root) {
     c.requestsPerMinute = intInRange(root, "requestsPerMinute", 0, 0, 100000);
     c.inputTokensPerMinute = intInRange(root, "inputTokensPerMinute", 0, 0, 100000000);
     c.tokensPerMinute = intInRange(root, "tokensPerMinute", 0, 0, 100000000);
+    c.outputTokensPerMinute = intInRange(root, "outputTokensPerMinute", 0, 0, 100000000);
+    // Groq admits a request only if max_tokens fits the output limit: require a cap that does.
+    if (c.outputTokensPerMinute > 0 && (!c.maxTokens || *c.maxTokens > c.outputTokensPerMinute)) {
+        root.find("outputTokensPerMinute")->fail("needs maxTokens set to at most " + std::to_string(c.outputTokensPerMinute) +
+                                                  " (the provider reserves max_tokens against this limit)");
+    }
     c.tokensPerDay = intInRange(root, "tokensPerDay", 0, 0, 1000000000);
     c.requestsPerDay = intInRange(root, "requestsPerDay", 0, 0, 100000000);
     c.estStepGrowthTokens = intInRange(root, "estStepGrowthTokens", c.estStepGrowthTokens, 0, 100000);
     c.estCompletionTokensPerCall = intInRange(root, "estCompletionTokensPerCall", c.estCompletionTokensPerCall, 0, 100000);
     if (const auto sources = root.find("limitSources")) {
         static const std::vector<std::string> limits = {"requestsPerMinute", "requestsPerDay", "inputTokensPerMinute",
-                                                        "tokensPerMinute", "tokensPerDay"};
+                                                        "outputTokensPerMinute", "tokensPerMinute", "tokensPerDay"};
         sources->allowOnly(limits);
         for (const auto& [name, value] : sources->members()) c.limitSources[name] = value.asNonEmptyString();
     }

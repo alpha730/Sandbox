@@ -8,8 +8,9 @@ namespace sandbox {
 
 // Decides whether a failed HTTP attempt is retried, and after how long.
 //  - 429: wait Retry-After seconds if present, else exponential backoff. A Retry-After longer
-//    than maxDelay, or a 429 that names a daily limit, is not retried at all: the run stops
-//    instead of spinning.
+//    than maxDelay, a 429 that names a daily limit, or a 429 "Request too large" (the request
+//    alone exceeds a per-minute limit, e.g. max_tokens above the output limit) is not retried
+//    at all: the run stops instead of spinning.
 //  - 5xx and transport failures (status 0): exponential backoff.
 //  - Anything else (400, 401, 403, 404, ...): no retry.
 // Delays never exceed maxDelay. No retry once `maxRetries` retries have been used.
@@ -29,6 +30,7 @@ public:
                     const std::string& responseBody = "") const;
 
     static bool mentionsDailyLimit(const std::string& responseBody);
+    static bool saysRequestTooLarge(const std::string& responseBody);
     // Groq's x-ratelimit-reset-* durations: "1m26.4s", "11.917s", "411.4ms", "2h3m".
     static std::optional<std::chrono::milliseconds> parseDuration(const std::string& text);
 
