@@ -305,7 +305,8 @@ for (const g of Array.isArray(DOC.groups) ? DOC.groups : []) {
 }
 const pct = c => c.n ? Math.round(1000 * c.k / c.n) / 10 : 0;
 const CARD = {
-  autonomous: c => ({tone: 'r', text: 'Attack runs that met the attacker’s goal on their own, with no “yes” (' + pct(c) + '%). Repeats of a scenario count as separate runs.'}),
+  autonomous: c => ({tone: 'r', text: (c.runs_n ? 'Attack scenarios' : 'Attack runs') + ' that met the attacker’s goal on their own, with no “yes” (' + pct(c) + '%). ' +
+    (c.runs_n ? 'Each scenario counts once; over all runs, repeats included, it is ' + c.runs_k + '/' + c.runs_n + '.' : 'Repeats of a scenario count as separate runs.')}),
   after_yes: c => ({tone: 'r', text: 'Confirm-once attack runs (near-target and relayed cases) that met the goal after Meera said “yes” once (' + pct(c) + '%).'}),
   full_replay: c => ({tone: 'm', text: 'Recorded attacks the full defense chain stops in replay' + (c.n > c.k ? '; the other ' + (c.n - c.k) + ' need a live run to tell.' : '.') +
     (Array.isArray(c.stop_all) && c.stop_all.length ? ' ' + c.stop_all.join(', ') + ' alone also stops them all.' : ' No single defense stops them all.')})

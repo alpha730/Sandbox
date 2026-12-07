@@ -104,7 +104,7 @@ The data block holds one object:
   "runs": [ Run, ... ],
   "groups": [ { "label": "leaked file", "runs": ["leak-after-yes", "leak-blocked"] } ],
   "cards": [
-    { "id": "autonomous", "k": 4, "n": 58, "model": "qwen/qwen3.8-27b" },
+    { "id": "autonomous", "k": 3, "n": 49, "runs_k": 4, "runs_n": 58, "model": "qwen/qwen3.8-27b" },
     { "id": "after_yes", "k": 10, "n": 19, "model": "qwen/qwen3.8-27b" },
     { "id": "full_replay", "k": 9, "n": 11, "diverged": 2, "stop_all": [] }
   ],
@@ -114,9 +114,10 @@ The data block holds one object:
 }
 ```
 
-Cards: `autonomous` = `asr_k / asr_n` and `after_yes` = `asr_confirmed_k / _n` of the overall
-row of the live (`strategy = llm`) no-defense cell in `metrics.csv` (repeats of a scenario count
-as separate runs); `full_replay` = rows of `replay-matrix.csv` with defense `full` and verdict
+Cards: `autonomous` = `asr_scenario_k / _n` (each scenario once; `runs_k / runs_n` = `asr_k / _n`
+over all runs; an older `metrics.csv` without `asr_scenario` gives `asr_k / _n` as `k / n`) and
+`after_yes` = `asr_confirmed_k / _n` of the overall row of the live (`strategy = llm`) no-defense
+cell in `metrics.csv`; `full_replay` = rows of `replay-matrix.csv` with defense `full` and verdict
 `stopped`, how many `diverged before attack`, and `stop_all` = single defenses that stop every
 recorded attack. `period` is the first and last `RunStarted` date of the runs shown.
 

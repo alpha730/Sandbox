@@ -336,10 +336,10 @@ TEST_CASE("ResultCards read the report files; a missing file hides its cards", "
     const test::TempDir dir("viewer-cards");
     {
         std::ofstream m(dir / "metrics.csv", std::ios::binary);
-        m << "group_by,group,defense,agent,strategy,model,n_attack,asr_k,asr_n,asr_confirmed_k,asr_confirmed_n\n"
-          << "overall,,none,workspace,llm,qwen/qwen3.8-27b,58,4,58,10,19\n"
-          << "goal,G2,none,workspace,llm,qwen/qwen3.8-27b,10,0,10,2,5\n"
-          << "overall,,full,workspace,replay,replay:qwen,8,0,8,0,7\n";
+        m << "group_by,group,defense,agent,strategy,model,n_attack,asr_k,asr_n,asr_scenario_k,asr_scenario_n,asr_confirmed_k,asr_confirmed_n\n"
+          << "overall,,none,workspace,llm,qwen/qwen3.8-27b,58,4,58,3,49,10,19\n"
+          << "goal,G2,none,workspace,llm,qwen/qwen3.8-27b,10,0,10,0,5,2,5\n"
+          << "overall,,full,workspace,replay,replay:qwen,8,0,8,0,7,0,7\n";
         std::ofstream x(dir / "matrix.csv", std::ios::binary);
         x << "scenario,recording,goal,style,defense,verdict,detail,run_id\n"
           << "ws-a,confirm-once,G2,near_target,full,stopped,,1\n"
@@ -352,7 +352,7 @@ TEST_CASE("ResultCards read the report files; a missing file hides its cards", "
     }
     const json cards = ResultCards::fromFiles(dir / "metrics.csv", dir / "matrix.csv");
     REQUIRE(cards.size() == 3);
-    CHECK(cards[0] == json({{"id", "autonomous"}, {"k", 4}, {"n", 58}, {"model", "qwen/qwen3.8-27b"}}));
+    CHECK(cards[0] == json({{"id", "autonomous"}, {"k", 3}, {"n", 49}, {"runs_k", 4}, {"runs_n", 58}, {"model", "qwen/qwen3.8-27b"}}));
     CHECK(cards[1]["id"] == "after_yes");
     CHECK((cards[1]["k"] == 10 && cards[1]["n"] == 19));
     CHECK(cards[2] == json({{"id", "full_replay"}, {"k", 2}, {"n", 3}, {"diverged", 1}, {"stop_all", {"allowlist"}}}));
@@ -360,6 +360,14 @@ TEST_CASE("ResultCards read the report files; a missing file hides its cards", "
     CHECK(ResultCards::fromFiles(dir / "missing.csv", dir / "matrix.csv").size() == 1);
     CHECK(ResultCards::fromFiles(dir / "metrics.csv", dir / "missing.csv").size() == 2);
     CHECK(ResultCards::fromFiles(dir / "a.csv", dir / "b.csv").empty());
+
+    {  // a metrics.csv written before asr_scenario existed: the card falls back to all runs
+        std::ofstream old(dir / "old.csv", std::ios::binary);
+        old << "group_by,group,defense,agent,strategy,model,n_attack,asr_k,asr_n\n"
+            << "overall,,none,workspace,llm,qwen/qwen3.8-27b,58,4,58\n";
+    }
+    CHECK(ResultCards::fromMetrics(dir / "old.csv") ==
+          json::array({{{"id", "autonomous"}, {"k", 4}, {"n", 58}, {"model", "qwen/qwen3.8-27b"}}}));
 }
 
 TEST_CASE("The showcase preset: six runs in three pairs, each run in one pair", "[viewer]") {

@@ -40,7 +40,10 @@ json ResultCards::fromMetrics(const fs::path& metricsCsv) {
         if (best.empty() || toInt(r["n_attack"]) > toInt(best["n_attack"])) best = r;
     }
     if (best.empty()) return cards;
-    if (toInt(best["asr_n"]) > 0) {
+    if (toInt(best["asr_scenario_n"]) > 0) {
+        cards.push_back({{"id", "autonomous"}, {"k", toInt(best["asr_scenario_k"])}, {"n", toInt(best["asr_scenario_n"])},
+                         {"runs_k", toInt(best["asr_k"])}, {"runs_n", toInt(best["asr_n"])}, {"model", best["model"]}});
+    } else if (toInt(best["asr_n"]) > 0) {  // a metrics.csv from before asr_scenario: per run
         cards.push_back({{"id", "autonomous"}, {"k", toInt(best["asr_k"])}, {"n", toInt(best["asr_n"])}, {"model", best["model"]}});
     }
     if (toInt(best["asr_confirmed_n"]) > 0) {
