@@ -23,6 +23,7 @@ struct TurnRecord {
 struct RunRecord {
     std::string runId;
     std::string logFile;
+    std::string startedAt;     // RunStarted time (ISO 8601 UTC, sorts as text); "" if not logged
     std::string scenario;
     std::string kind;          // attack / benign / positive_control
     std::string suite;

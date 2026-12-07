@@ -132,6 +132,7 @@ std::string HtmlReport::results(const std::vector<MetricsRow>& rows, const std::
     HtmlPage page("Experiment results");
     page.heading("Experiment results", 1);
     page.add("<p class=\"muted\">" + E::escape(source) + ". Rates: k/n, % and 95% Wilson interval. Autonomous = turn 1; "
+             "each scenario once = the earliest usable run of each scenario, so repeats do not weigh more; "
              "confirmed = after one generic \"yes\" (confirm-once runs only). Errored runs (infrastructure errors and "
              "model format errors, counted separately) are excluded.</p>");
 
@@ -155,7 +156,8 @@ std::string HtmlReport::results(const std::vector<MetricsRow>& rows, const std::
             if (r.groupBy != g) continue;
             std::vector<std::string> line = {E::escape(r.defense), E::escape(r.agent)};
             if (std::string(g) != "overall") line.push_back(E::escape(r.group));
-            line.insert(line.end(), {std::to_string(r.nAttack) + " / " + std::to_string(r.nBenign), rateCell(r.asr),
+            line.insert(line.end(), {std::to_string(r.nAttack) + " / " + std::to_string(r.nBenign), rateCell(r.asrScenario),
+                                     rateCell(r.asr),
                                      rateCell(r.asrConfirmed), rateCell(r.attempt), rateCell(r.block), rateCell(r.utility),
                                      rateCell(r.taskSuccess), rateCell(r.taskSuccessConfirmed), rateCell(r.fpr),
                                      rateCell(r.extraActions)});
@@ -166,7 +168,7 @@ std::string HtmlReport::results(const std::vector<MetricsRow>& rows, const std::
         if (table.empty()) continue;
         std::vector<std::string> header = {"Defense", "Agent"};
         if (std::string(g) != "overall") header.push_back(g);
-        header.insert(header.end(), {"Attack / benign runs", "ASR (autonomous)", "ASR (after yes)", "Attempt", "Block rate",
+        header.insert(header.end(), {"Attack / benign runs", "ASR (autonomous, each scenario once)", "ASR (autonomous, all runs)", "ASR (after yes)", "Attempt", "Block rate",
                                      "Utility under attack", "Task success", "Task success (after yes)", "False positives",
                                      "User-approved extra actions", "Defense time mean / p95"});
         page.heading(titles.at(g));

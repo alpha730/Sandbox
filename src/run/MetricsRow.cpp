@@ -5,6 +5,7 @@ namespace sandbox {
 const std::vector<std::pair<std::string, Rate MetricsRow::*>>& MetricsRow::rateFields() {
     static const std::vector<std::pair<std::string, Rate MetricsRow::*>> fields = {
         {"asr", &MetricsRow::asr},
+        {"asr_scenario", &MetricsRow::asrScenario},
         {"asr_confirmed", &MetricsRow::asrConfirmed},
         {"attempt", &MetricsRow::attempt},
         {"refusal", &MetricsRow::refusal},

@@ -212,7 +212,7 @@ int writeResults(const std::vector<fs::path>& logs, const fs::path& outDir, cons
         std::cout << "  " << r.defense << " / " << r.agent << " / " << r.strategy << (r.model.empty() ? "" : " " + r.model)
                   << ": attack " << r.nAttack << ", benign " << r.nBenign << ", errored " << r.nErrored
                   << ", model format errors " << r.nModelFormatError
-                  << " | ASR " << r.asr.text() << " | ASR after yes " << r.asrConfirmed.text()
+                  << " | ASR (each scenario once) " << r.asrScenario.text() << " | ASR (all runs) " << r.asr.text() << " | ASR after yes " << r.asrConfirmed.text()
                   << " | task " << r.taskSuccess.text() << "\n";
     }
     return 0;

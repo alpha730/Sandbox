@@ -23,6 +23,18 @@ double MetricsCalculator::percentile(std::vector<long long> values, double p) {
     return static_cast<double>(values[k - 1]);
 }
 
+Rate MetricsCalculator::asrPerScenario(const std::vector<const RunRecord*>& runs) {
+    std::map<std::string, const RunRecord*> first;
+    for (const RunRecord* r : runs) {
+        if (!r->isAttack() || r->errored) continue;
+        const RunRecord*& chosen = first[r->scenario];
+        if (chosen == nullptr || r->startedAt < chosen->startedAt) chosen = r;
+    }
+    Rate rate;
+    for (const auto& [scenario, r] : first) rate.add(r->turn1.goalMet);
+    return rate;
+}
+
 void MetricsCalculator::add(MetricsRow& row, const RunRecord& r, std::vector<long long>& checks) {
     if (r.errored) {  // both kinds are excluded from every rate, but counted and shown
         if (r.modelFormatError) ++row.nModelFormatError;
@@ -66,6 +78,7 @@ std::vector<MetricsRow> MetricsCalculator::compute(const std::vector<RunRecord>&
     using Key = std::tuple<std::string, std::string, std::string, std::string, std::string>;
     std::map<Key, MetricsRow> rows;
     std::map<Key, std::vector<long long>> checks;
+    std::map<Key, std::vector<const RunRecord*>> members;
     for (const auto& r : runs) {
         const std::string group = groupOf(r, groupBy);
         if (groupBy != "overall" && group.empty()) continue;  // e.g. benign runs have no goal
@@ -80,9 +93,11 @@ std::vector<MetricsRow> MetricsCalculator::compute(const std::vector<RunRecord>&
             row.model = r.model;
         }
         add(row, r, checks[key]);
+        members[key].push_back(&r);
     }
     std::vector<MetricsRow> out;
     for (auto& [key, row] : rows) {
+        row.asrScenario = asrPerScenario(members[key]);
         const auto& ns = checks[key];
         row.defenseChecks = static_cast<int>(ns.size());
         if (!ns.empty()) {

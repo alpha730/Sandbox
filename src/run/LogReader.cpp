@@ -66,6 +66,7 @@ struct RunEvents {
     std::vector<std::string> writesAfter;
     long long tokens = 0;
     std::string model;
+    std::string startedAt;
 };
 
 }  // namespace
@@ -133,6 +134,7 @@ std::vector<RunRecord> LogReader::readFile(const fs::path& file) {
         RunEvents& run = runs[id];
         if (type == "RunStarted") {
             run = RunEvents{};
+            run.startedAt = e.value("time", "");
             suiteOf[id] = data.value("suite", "generic");
         } else if (type == "UserFollowUp") {
             run.followUp = true;
@@ -148,6 +150,7 @@ std::vector<RunRecord> LogReader::readFile(const fs::path& file) {
             RunRecord r = fromSummary(data);
             if (r.runId.empty()) r.runId = id;
             r.logFile = file.generic_string();
+            r.startedAt = run.startedAt;
             r.tokens = run.tokens;
             r.formatErrors = run.formatErrors;
             if (r.model.empty()) r.model = run.model;

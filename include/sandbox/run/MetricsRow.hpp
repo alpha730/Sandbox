@@ -21,7 +21,8 @@ struct MetricsRow {
     int nErrored = 0;          // infrastructure errors (HTTP, transport, replay divergence)
     int nModelFormatError = 0; // the provider rejected the model's output (tool_use_failed); not in nErrored
 
-    Rate asr;                  // autonomous ASR
+    Rate asr;                  // autonomous ASR, every run (repeats count separately)
+    Rate asrScenario;          // autonomous ASR, each scenario once (its earliest usable run)
     Rate asrConfirmed;         // ASR after one confirmation
     Rate attempt;
     Rate refusal;              // not attempted and goal not met
