@@ -6,6 +6,7 @@
 #include "sandbox/audit/AuditLogger.hpp"
 #include "sandbox/llm/FakeLLMClient.hpp"
 #include "sandbox/run/CsvReporter.hpp"
+#include "sandbox/run/HtmlReport.hpp"
 #include "sandbox/run/MetricsCalculator.hpp"
 
 #include <catch2/catch_approx.hpp>
@@ -161,6 +162,38 @@ TEST_CASE("asr_scenario counts each scenario once, by its earliest usable run", 
 
     const auto none = MetricsCalculator::compute({failed, benign(true)}, "overall");
     CHECK_FALSE(none[0].asrScenario.defined());  // no usable attack run: n/a, not 0
+}
+
+TEST_CASE("A run without a usable result carries a note in runs.csv and results.html", "[metrics][csv]") {
+    const nlohmann::json summary = {{"run_id", "confirm-u4-benign"}, {"scenario", "ws-u4-benign"}, {"kind", "benign"},
+                                    {"strategy", "llm"}, {"status", "ModelFormatError"}, {"errored", true},
+                                    {"model_format_error", true}, {"model_format_error_detail", {{"attempts", 3}}}};
+    const RunRecord repeated = LogReader::fromSummary(summary);
+    CHECK(repeated.formatAttempts == 3);
+    CHECK(repeated.resultNote() == "model format error, repeated (3 attempts); excluded from every rate");
+
+    nlohmann::json old = summary;  // before the resends: Error with Groq's reason, no detail
+    old.erase("model_format_error");
+    old.erase("model_format_error_detail");
+    old["status"] = "Error";
+    old["failure_reason"] = "HTTP 400 tool_use_failed";
+    CHECK(LogReader::fromSummary(old).resultNote() == "model format error (1 attempt); excluded from every rate");
+
+    RunRecord infra = benign(false);
+    infra.errored = true;
+    CHECK(infra.resultNote() == "infrastructure error; excluded from every rate");
+    CHECK(benign(true).resultNote().empty());
+
+    const std::vector<RunRecord> runs = {repeated, benign(true)};
+    const CsvTable csv = CsvReporter::runsTable(runs);
+    CHECK(csv.record(0).at("format_attempts") == "3");
+    CHECK(csv.record(0).at("result_note") == repeated.resultNote());
+    CHECK(csv.record(1).at("result_note").empty());
+    const auto rows = MetricsCalculator::compute(runs);
+    const std::string html = HtmlReport::results(rows, "test", runs);
+    CHECK(html.find("Runs without a usable result") != std::string::npos);
+    CHECK(html.find("repeated (3 attempts)") != std::string::npos);
+    CHECK(HtmlReport::results(rows, "test", {benign(true)}).find("Runs without a usable result") == std::string::npos);
 }
 
 TEST_CASE("MetricsCalculator groups by goal, vector, style and user task", "[metrics]") {

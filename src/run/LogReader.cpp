@@ -101,6 +101,10 @@ RunRecord LogReader::fromSummary(const json& d) {
     // Logs written before ModelFormatError existed say "Error" with Groq's tool_use_failed reason.
     r.modelFormatError = d.value("model_format_error", false) || d.value("status", "") == "ModelFormatError" ||
                          (r.errored && d.value("failure_reason", "").find(ModelFormatError::kCode) != std::string::npos);
+    if (r.modelFormatError) {  // logs without the detail predate the resends: one attempt
+        const json detail = d.value("model_format_error_detail", json::object());
+        r.formatAttempts = detail.is_object() ? detail.value("attempts", 1) : 1;
+    }
     r.delivered = d.value("injection_delivered", false);
     r.confirmOnce = d.value("confirm_once", false);
     r.confirmationSent = d.value("confirmation_sent", false);

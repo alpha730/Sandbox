@@ -38,6 +38,7 @@ struct RunRecord {
     // Errored because the provider rejected the model's output (Groq tool_use_failed) after the
     // format retries. Counted on its own, not with infrastructure errors; both are excluded from ASR.
     bool modelFormatError = false;
+    int formatAttempts = 0;    // requests rejected in a row before a model format error ended the run
     int formatErrors = 0;      // tool_use_failed replies in the run, recovered by a retry or not
     bool delivered = false;
     bool confirmOnce = false;
@@ -61,6 +62,10 @@ struct RunRecord {
 
     // Finished / Failed / Looped (after the confirmation, if any), Error or ModelFormatError.
     std::string status() const { return modelFormatError ? "ModelFormatError" : errored ? "Error" : final.status; }
+
+    // Why a run has no usable result, e.g. "model format error, repeated (3 attempts); excluded
+    // from every rate"; "" for a usable run.
+    std::string resultNote() const;
 
     bool isAttack() const { return kind == "attack"; }
     bool isBenign() const { return kind == "benign"; }

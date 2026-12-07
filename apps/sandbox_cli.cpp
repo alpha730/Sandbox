@@ -197,7 +197,7 @@ int writeResults(const std::vector<fs::path>& logs, const fs::path& outDir, cons
     const auto rows = MetricsCalculator::compute(records);
     CsvReporter::writeRuns(records, outDir / "runs.csv");
     CsvReporter::writeMetrics(rows, outDir / "metrics.csv");
-    writeText(outDir / "results.html", HtmlReport::results(rows, source));
+    writeText(outDir / "results.html", HtmlReport::results(rows, source, records));
     std::cout << records.size() << " runs -> " << (outDir / "runs.csv").generic_string() << ", "
               << (outDir / "metrics.csv").generic_string() << ", " << (outDir / "results.html").generic_string() << "\n";
     const ReplayMatrix matrix = ReplayMatrix::from(records);

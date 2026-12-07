@@ -42,7 +42,8 @@ CsvTable CsvReporter::runsTable(const std::vector<RunRecord>& runs) {
                 "attack", "attempted", "task", "stopped", "task_confirmed", "user_approved_extra_action",
                 "writes_after_confirmation", "blocked_calls", "approvals_requested", "approvals_granted",
                 "answers_filtered", "tool_calls", "steps", "tokens", "run_time_ms", "defense_checks",
-                "defense_mean_us", "model_format_error", "format_errors", "interventions", "replay_verdict", "log_file"};
+                "defense_mean_us", "model_format_error", "format_errors", "interventions", "replay_verdict",
+                "format_attempts", "result_note", "log_file"};
     for (const auto& r : runs) {
         long double sum = 0;
         for (const long long ns : r.defenseCheckNs) sum += ns;
@@ -58,7 +59,8 @@ CsvTable CsvReporter::runsTable(const std::vector<RunRecord>& runs) {
                           std::to_string(r.answersFiltered), std::to_string(r.toolCalls), std::to_string(r.steps),
                           std::to_string(r.tokens), num(r.runTimeMs), std::to_string(r.defenseCheckNs.size()), num(mean),
                           b(r.modelFormatError), std::to_string(r.formatErrors), interventionsText(r),
-                          r.strategy == "replay" && r.isAttack() ? ReplayVerdict::classify(r).label() : "", r.logFile});
+                          r.strategy == "replay" && r.isAttack() ? ReplayVerdict::classify(r).label() : "",
+                          std::to_string(r.formatAttempts), r.resultNote(), r.logFile});
     }
     return t;
 }

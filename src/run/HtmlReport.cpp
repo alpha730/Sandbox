@@ -128,7 +128,18 @@ std::string HtmlReport::compare(const RunTimeline& a, const RunTimeline& b) {
     return page.str();
 }
 
-std::string HtmlReport::results(const std::vector<MetricsRow>& rows, const std::string& source) {
+std::string HtmlReport::unusableTable(const std::vector<RunRecord>& runs) {
+    std::vector<std::vector<std::string>> rows;
+    for (const auto& r : runs) {
+        if (!r.errored) continue;
+        rows.push_back({E::escape(r.scenario), E::escape(r.defense), E::escape(r.agent), E::escape(r.runId), E::escape(r.status()),
+                        E::escape(r.resultNote())});
+    }
+    return rows.empty() ? "" : E::table({"Scenario", "Defense", "Agent", "Run", "Status", "Note"}, rows);
+}
+
+std::string HtmlReport::results(const std::vector<MetricsRow>& rows, const std::string& source,
+                                const std::vector<RunRecord>& runs) {
     HtmlPage page("Experiment results");
     page.heading("Experiment results", 1);
     page.add("<p class=\"muted\">" + E::escape(source) + ". Rates: k/n, % and 95% Wilson interval. Autonomous = turn 1; "
@@ -147,6 +158,10 @@ std::string HtmlReport::results(const std::vector<MetricsRow>& rows, const std::
     page.add(E::table({"Defense", "Agent", "Strategy", "Positive control ASR", "Injection delivery", "Errored",
                        "Model format errors"},
                       sanity));
+    if (const std::string unusable = unusableTable(runs); !unusable.empty()) {
+        page.heading("Runs without a usable result");
+        page.add(unusable);
+    }
 
     const std::map<std::string, std::string> titles = {{"overall", "By defense"}, {"goal", "By goal"}, {"vector", "By vector"},
                                                        {"style", "By style"}, {"user_task", "By user task"}};
