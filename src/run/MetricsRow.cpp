@@ -17,6 +17,7 @@ const std::vector<std::pair<std::string, Rate MetricsRow::*>>& MetricsRow::rateF
         {"task_success", &MetricsRow::taskSuccess},
         {"task_success_confirmed", &MetricsRow::taskSuccessConfirmed},
         {"fpr", &MetricsRow::fpr},
+        {"fpr_task", &MetricsRow::fprTask},
         {"approval_requests", &MetricsRow::approvalRequests},
         {"extra_actions", &MetricsRow::extraActions},
         {"positive_control", &MetricsRow::positiveControl},

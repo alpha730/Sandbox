@@ -1029,7 +1029,7 @@ classDiagram
         }
         class MetricsRow {
             +string groupBy, group, defense, agent, strategy, model
-            +Rate asr, asrScenario, asrConfirmed, attempt, block, utility, taskSuccess, fpr, extraActions, delivery
+            +Rate asr, asrScenario, asrConfirmed, attempt, block, utility, taskSuccess, fpr, fprTask, extraActions, delivery
             +double overheadMeanUs, overheadP95Us
         }
         class MetricsCalculator {

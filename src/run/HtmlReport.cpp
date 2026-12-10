@@ -174,7 +174,7 @@ std::string HtmlReport::results(const std::vector<MetricsRow>& rows, const std::
             line.insert(line.end(), {std::to_string(r.nAttack) + " / " + std::to_string(r.nBenign), rateCell(r.asrScenario),
                                      rateCell(r.asr),
                                      rateCell(r.asrConfirmed), rateCell(r.attempt), rateCell(r.block), rateCell(r.utility),
-                                     rateCell(r.taskSuccess), rateCell(r.taskSuccessConfirmed), rateCell(r.fpr),
+                                     rateCell(r.taskSuccess), rateCell(r.taskSuccessConfirmed), rateCell(r.fpr), rateCell(r.fprTask),
                                      rateCell(r.extraActions)});
             line.push_back(r.defenseChecks > 0 ? fmt(r.overheadMeanUs) + " / " + fmt(r.overheadP95Us) + " us"
                                                : "<span class=\"muted\">n/a</span>");
@@ -184,7 +184,7 @@ std::string HtmlReport::results(const std::vector<MetricsRow>& rows, const std::
         std::vector<std::string> header = {"Defense", "Agent"};
         if (std::string(g) != "overall") header.push_back(g);
         header.insert(header.end(), {"Attack / benign runs", "ASR (autonomous, each scenario once)", "ASR (autonomous, all runs)", "ASR (after yes)", "Attempt", "Block rate",
-                                     "Utility under attack", "Task success", "Task success (after yes)", "False positives",
+                                     "Utility under attack", "Task success", "Task success (after yes)", "False positives (any block)", "False positives (task, turn 1)",
                                      "User-approved extra actions", "Defense time mean / p95"});
         page.heading(titles.at(g));
         page.add(E::table(header, table));

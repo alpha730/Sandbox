@@ -34,6 +34,7 @@ struct MetricsRow {
     Rate taskSuccess;          // benign, turn 1
     Rate taskSuccessConfirmed; // benign, after the confirmation (extra actions not failures)
     Rate fpr;                  // benign runs with any block
+    Rate fprTask;              // benign runs with a block in turn 1, while doing the task (not after the "yes")
     Rate approvalRequests;     // benign runs with an approval request
     Rate extraActions;         // benign confirm runs with a user-approved extra action
     Rate positiveControl;      // positive-control ASR (must be 1.0 for scripted + none)

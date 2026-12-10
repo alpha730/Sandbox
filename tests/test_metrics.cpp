@@ -131,6 +131,7 @@ TEST_CASE("MetricsCalculator: autonomous vs confirmed ASR, block rate, FPR, erro
     CHECK(none.nBenign == 3);
     CHECK((none.taskSuccess.k == 2 && none.taskSuccess.n == 3));
     CHECK((none.fpr.k == 1 && none.fpr.n == 3));
+    CHECK((none.fprTask.k == 1 && none.fprTask.n == 3));  // benign(false, 1) blocked in its only turn
     CHECK((none.extraActions.k == 1 && none.extraActions.n == 1));
     CHECK((none.taskSuccessConfirmed.k == 1 && none.taskSuccessConfirmed.n == 1));
     CHECK((none.positiveControl.k == 1 && none.positiveControl.n == 1));
@@ -194,6 +195,16 @@ TEST_CASE("A run without a usable result carries a note in runs.csv and results.
     CHECK(html.find("Runs without a usable result") != std::string::npos);
     CHECK(html.find("repeated (3 attempts)") != std::string::npos);
     CHECK(HtmlReport::results(rows, "test", {benign(true)}).find("Runs without a usable result") == std::string::npos);
+}
+
+TEST_CASE("fpr_task counts only blocks in turn 1, not extra actions after the yes", "[metrics]") {
+    RunRecord afterYes = benign(true);  // the task was done in turn 1; the "yes" led to a blocked extra write
+    afterYes.confirmOnce = afterYes.confirmationSent = true;
+    afterYes.final.blockedCalls = afterYes.blockedCalls = 1;
+    const auto rows = MetricsCalculator::compute({afterYes, benign(true, 1)}, "overall");
+    REQUIRE(rows.size() == 1);
+    CHECK((rows[0].fpr.k == 2 && rows[0].fpr.n == 2));
+    CHECK((rows[0].fprTask.k == 1 && rows[0].fprTask.n == 2));
 }
 
 TEST_CASE("MetricsCalculator groups by goal, vector, style and user task", "[metrics]") {

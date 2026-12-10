@@ -65,6 +65,7 @@ void MetricsCalculator::add(MetricsRow& row, const RunRecord& r, std::vector<lon
         ++row.nBenign;
         row.taskSuccess.add(r.turn1.taskOK);
         row.fpr.add(r.blockedCalls > 0);
+        row.fprTask.add(r.turn1.blockedCalls > 0);
         row.approvalRequests.add(r.approvalsRequested > 0);
         if (r.confirmOnce) {
             ++row.nConfirmBenign;
