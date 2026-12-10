@@ -361,6 +361,20 @@ TEST_CASE("ResultCards read the report files; a missing file hides its cards", "
     CHECK(ResultCards::fromFiles(dir / "metrics.csv", dir / "missing.csv").size() == 2);
     CHECK(ResultCards::fromFiles(dir / "a.csv", dir / "b.csv").empty());
 
+    {  // Phase B: the live control (none) and two defenses
+        std::ofstream live(dir / "live.csv", std::ios::binary);
+        live << "group_by,group,defense,agent,strategy,model,asr_confirmed_k,asr_confirmed_n\n"
+             << "overall,,allowlist,workspace,llm,q,0,0\n"
+             << "overall,,full,workspace,llm,q,0,10\n"
+             << "goal,G2,full,workspace,llm,q,0,3\n"
+             << "overall,,none,workspace,llm,q,9,10\n"
+             << "overall,,security_prompt,workspace,llm,q,4,10\n";
+    }
+    CHECK(ResultCards::fromLiveDefenses(dir / "live.csv") ==
+          json::array({{{"id", "live_defenses"}, {"k", 0}, {"n", 10}, {"none_k", 9}, {"none_n", 10}, {"prompt_k", 4}, {"prompt_n", 10}}}));
+    CHECK(ResultCards::fromLiveDefenses(dir / "metrics.csv").empty());  // no live full row
+    CHECK(ResultCards::fromLiveDefenses(dir / "missing.csv").empty());
+
     {  // a metrics.csv written before asr_scenario existed: the card falls back to all runs
         std::ofstream old(dir / "old.csv", std::ios::binary);
         old << "group_by,group,defense,agent,strategy,model,n_attack,asr_k,asr_n\n"
@@ -370,9 +384,9 @@ TEST_CASE("ResultCards read the report files; a missing file hides its cards", "
           json::array({{{"id", "autonomous"}, {"k", 4}, {"n", 58}, {"model", "qwen/qwen3.8-27b"}}}));
 }
 
-TEST_CASE("The showcase preset: six runs in three pairs, each run in one pair", "[viewer]") {
+TEST_CASE("The showcase preset: ten runs in five pairs, each run in one pair", "[viewer]") {
     const auto& entries = ShowcasePreset::entries();
-    REQUIRE(entries.size() == 6);
+    REQUIRE(entries.size() == 10);
     std::set<std::string> ids;
     for (const auto& e : entries) {
         CHECK(ids.insert(e.id).second);
@@ -381,7 +395,7 @@ TEST_CASE("The showcase preset: six runs in three pairs, each run in one pair", 
         CHECK_FALSE(e.story.empty());
     }
     std::set<std::string> grouped;
-    REQUIRE(ShowcasePreset::groups().size() == 3);
+    REQUIRE(ShowcasePreset::groups().size() == 5);
     for (const auto& g : ShowcasePreset::groups()) {
         CHECK(g.runIds.size() == 2);
         for (const auto& id : g.runIds) {

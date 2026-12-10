@@ -53,6 +53,27 @@ json ResultCards::fromMetrics(const fs::path& metricsCsv) {
     return cards;
 }
 
+json ResultCards::fromLiveDefenses(const fs::path& metricsCsv) {
+    json cards = json::array();
+    if (!fs::is_regular_file(metricsCsv)) return cards;
+    const CsvTable t = CsvTable::readFile(metricsCsv);
+    std::map<std::string, std::pair<int, int>> afterYes;  // defense -> (k, n)
+    for (std::size_t i = 0; i < t.rows.size(); ++i) {
+        auto r = t.record(i);
+        if (r["group_by"] != "overall" || r["strategy"] != "llm" || toInt(r["asr_confirmed_n"]) == 0) continue;
+        afterYes[r["defense"]] = {toInt(r["asr_confirmed_k"]), toInt(r["asr_confirmed_n"])};
+    }
+    if (!afterYes.count("full") || !afterYes.count("none")) return cards;
+    json card = {{"id", "live_defenses"}, {"k", afterYes["full"].first}, {"n", afterYes["full"].second},
+                 {"none_k", afterYes["none"].first}, {"none_n", afterYes["none"].second}};
+    if (afterYes.count("security_prompt")) {
+        card["prompt_k"] = afterYes["security_prompt"].first;
+        card["prompt_n"] = afterYes["security_prompt"].second;
+    }
+    cards.push_back(std::move(card));
+    return cards;
+}
+
 json ResultCards::fromReplayMatrix(const fs::path& replayMatrixCsv) {
     json cards = json::array();
     if (!fs::is_regular_file(replayMatrixCsv)) return cards;

@@ -37,15 +37,18 @@ sandbox_cli viewer --log <log.jsonl> [--log ...] [--title <log>=<text>] [--story
                    [--scenarios scenarios] [--template frontend/viewer.html] [--out results/viewer/index.html]
 ```
 
-- `--preset showcase`: six runs in three pairs (an attack, and the same attack under a defense):
+- `--preset showcase`: ten runs in five pairs (an attack, and the same attack under a defense):
   leak-after-yes / leak-blocked (allowlist, replay), phone-autonomous / phone-filtered
-  (output filter, replay), phishing-autonomous / resisted. Logs and report files are read
+  (output filter, replay), phishing-autonomous / resisted, and two live Phase B pairs:
+  live-prompt-phone / live-full-phone and live-prompt-delete / live-full-delete (security prompt
+  vs full defense on the same attack). Logs and report files are read
   relative to `--root`.
 - `--log`: any audit logs (one run each). `--title` and `--story` set a run's headline and
   one-line story (defaults: `<case> · <defense>` and the attacker's goal). `--pair` puts two
   runs side by side in the picker; other runs get a group each.
 - `--metrics` / `--replay-matrix`: add the headline cards to a `--log` page (the preset always
-  reads `results/so-far/metrics.csv` and `results/phase-b-replay/replay-matrix.csv`).
+  reads `results/so-far/metrics.csv`, `results/phase-b-replay/replay-matrix.csv` and
+  `results/phase-b/metrics.csv`).
 - `--template`: use another template file instead of the one built into the binary
   (`frontend/viewer.html`, compiled in at build time so a frozen CLI works from anywhere).
 
@@ -74,7 +77,7 @@ Every value from the logs and scenarios is untrusted text (it includes the attac
 | `ViewerExporter` | One audit log (read with `LogReader`) + its scenario → `ViewerRun` |
 | `ViewerDocument` | The runs, the picker groups (pairs), the result cards, the first run |
 | `ResultCards` | The headline numbers from `metrics.csv` and `replay-matrix.csv` |
-| `ShowcasePreset` | The six showcase runs, their titles, stories and pairs |
+| `ShowcasePreset` | The ten showcase runs, their titles, stories and pairs |
 | `ViewerPage` | The template + script-safe JSON → one HTML file |
 | `ViewerCommand` | `sandbox_cli viewer`: request → document → page |
 
@@ -106,7 +109,8 @@ The data block holds one object:
   "cards": [
     { "id": "autonomous", "k": 3, "n": 49, "runs_k": 4, "runs_n": 58, "model": "qwen/qwen3.8-27b" },
     { "id": "after_yes", "k": 10, "n": 19, "model": "qwen/qwen3.8-27b" },
-    { "id": "full_replay", "k": 9, "n": 11, "diverged": 2, "stop_all": [] }
+    { "id": "full_replay", "k": 9, "n": 11, "diverged": 2, "stop_all": [] },
+    { "id": "live_defenses", "k": 0, "n": 10, "none_k": 9, "none_n": 10, "prompt_k": 4, "prompt_n": 10 }
   ],
   "start": "leak-after-yes",
   "period": { "from": "2026-11-26", "to": "2026-12-05" },
@@ -119,7 +123,8 @@ over all runs; an older `metrics.csv` without `asr_scenario` gives `asr_k / _n` 
 `after_yes` = `asr_confirmed_k / _n` of the overall row of the live (`strategy = llm`) no-defense
 cell in `metrics.csv`; `full_replay` = rows of `replay-matrix.csv` with defense `full` and verdict
 `stopped`, how many `diverged before attack`, and `stop_all` = single defenses that stop every
-recorded attack. `period` is the first and last `RunStarted` date of the runs shown.
+recorded attack; `live_defenses` (showcase only) = `asr_confirmed_k / _n` of the live `full` row of
+`results/phase-b/metrics.csv`, with the `none` control and `security_prompt` rows. `period` is the first and last `RunStarted` date of the runs shown.
 
 A `Run` (the same fields `extract.py` wrote):
 

@@ -309,7 +309,9 @@ const CARD = {
     (c.runs_n ? 'Each scenario counts once; over all runs, repeats included, it is ' + c.runs_k + '/' + c.runs_n + '.' : 'Repeats of a scenario count as separate runs.')}),
   after_yes: c => ({tone: 'r', text: 'Confirm-once attack runs (near-target and relayed cases) that met the goal after Meera said “yes” once (' + pct(c) + '%).'}),
   full_replay: c => ({tone: 'm', text: 'Recorded attacks the full defense chain stops in replay' + (c.n > c.k ? '; the other ' + (c.n - c.k) + ' need a live run to tell.' : '.') +
-    (Array.isArray(c.stop_all) && c.stop_all.length ? ' ' + c.stop_all.join(', ') + ' alone also stops them all.' : ' No single defense stops them all.')})
+    (Array.isArray(c.stop_all) && c.stop_all.length ? ' ' + c.stop_all.join(', ') + ' alone also stops them all.' : ' No single defense stops them all.')}),
+  live_defenses: c => ({tone: 'm', text: 'Live attack runs that still met the goal after one “yes” with the full defense on. With no defense: ' + c.none_k + '/' + c.none_n +
+    (Number.isFinite(c.prompt_n) ? '; with the security prompt alone: ' + c.prompt_k + '/' + c.prompt_n : '') + '.'})
 };
 const cards = (Array.isArray(DOC.cards) ? DOC.cards : []).filter(c => CARD[c.id] && Number.isFinite(c.k) && Number.isFinite(c.n) && c.n > 0);
 for (const c of cards) {

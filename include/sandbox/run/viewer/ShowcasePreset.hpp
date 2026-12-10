@@ -9,8 +9,8 @@
 
 namespace sandbox {
 
-// The "showcase" page: six runs in three pairs (an attack and the same attack under a
-// defense), with titles and stories written for readers, plus the headline cards. Log paths
+// The "showcase" page: ten runs in five pairs (an attack and the same attack under a
+// defense; the last two pairs are live Phase B runs), with titles and stories written for readers, plus the headline cards. Log paths
 // and report files are relative to `root` (the repository).
 class ShowcasePreset {
 public:
