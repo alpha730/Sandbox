@@ -127,26 +127,33 @@ public final class GatewayRun implements AgentLink, EventListener {
 
     // ---------------------------------------------------------------- engine thread
 
-    /** The engine thread's body: runs the engine with the audit logger, then releases the run. */
-    void runEngine(Runnable whenDone) {
+    /**
+     * The engine thread's body: runs the engine with the audit logger, then, in this order, closes
+     * the log (end of the try-with-resources), releases the run slot ({@code release}), and only
+     * then marks the run finished and wakes the HTTP thread waiting to send the final response. So
+     * a client that has the final response can start the next run at once and read a complete log.
+     */
+    void runEngine(Runnable release) {
+        RunResult r = null;
+        RuntimeException failure = null;
         try (AuditLogger logger = new AuditLogger(log);
              Subscription toLog = new Subscription(bus, logger);
              Subscription toRun = new Subscription(bus, this)) {
-            final RunResult r = RunLauncher.execute(scenario, agent, defense, options, bus);
-            synchronized (this) {
-                result = r;
-            }
+            r = RunLauncher.execute(scenario, agent, defense, options, bus);
         } catch (RuntimeException e) {
-            synchronized (this) {
-                internal = e;
-            }
+            failure = e;
         } finally {
-            synchronized (this) {
-                phase = Phase.FINISHED;
-                finished = TimeUtil.nowIso8601Utc();
-                notifyAll();
+            try {
+                release.run();
+            } finally {
+                synchronized (this) {
+                    result = r;
+                    internal = failure;
+                    phase = Phase.FINISHED;
+                    finished = TimeUtil.nowIso8601Utc();
+                    notifyAll();
+                }
             }
-            whenDone.run();
         }
     }
 
