@@ -11,6 +11,24 @@ application {
     mainClass.set("io.github.alpha730.sandbox.app.GatewayMain")
 }
 
+// A second start script, bin/sandbox[.bat], for the experiment CLI (C++ sandbox_cli).
+val sandboxCliScripts by tasks.registering(CreateStartScripts::class) {
+    mainClass.set("io.github.alpha730.sandbox.cli.SandboxCli")
+    applicationName = "sandbox"
+    outputDir = layout.buildDirectory.dir("sandbox-cli-scripts").get().asFile
+    classpath = files(tasks.named("jar")) + configurations.runtimeClasspath.get()
+}
+
+distributions {
+    main {
+        contents {
+            from(sandboxCliScripts) {
+                into("bin")
+            }
+        }
+    }
+}
+
 tasks.named<JavaExec>("run") {
     workingDir = rootDir.parentFile
 }

@@ -3,7 +3,7 @@ the parity tests too, so the C++ goldens are committed as a zip that the tests u
 
     python -I scripts/golden/pack_golden.py build/golden testdata/golden/cpp-golden.zip
 
-Every file under build/golden is included except the CSV/HTML results of the scripted grids and
+Every file under build/golden is included (phase 5: reports/, see wanted()) except the CSV/HTML results of the scripted grids and
 of the replay runs (the frozen CLI's replay-matrix.csv is kept) and the schema-replay working
 folders (the extracted *-tool-schemas.json files are kept). replay/recordings/ holds 11 C++ live
 recordings (model replies on the fictional workspace), so the secret scan matters here. Entries are
@@ -19,6 +19,16 @@ FIXED_TIME = (1980, 1, 1, 0, 0, 0)
 
 def wanted(rel: str) -> bool:
     parts = rel.split("/")
+    if parts[0] in ("cpp-current", "reports-java"):
+        return False  # the C++ binary itself, and local Java check outputs
+    if parts[0] == "reports":
+        # phase 5: the C++ reports over the golden logs, HTML pages, demos (with their logs) and the
+        # grid's metrics.csv; not the reports over the C++ live logs (read in place, not committed)
+        if parts[1] == "live":
+            return False
+        if parts[1] == "grid":
+            return len(parts) == 5 and parts[3] == "results" and parts[4] == "metrics.csv"
+        return True
     if parts[0] == "scripted" and len(parts) > 2 and parts[2] == "results":
         return False
     if parts[0] == "schemas" and len(parts) > 2:

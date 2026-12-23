@@ -1247,6 +1247,19 @@ nlohmann's `dtoa_impl` exactly. The gateway takes several `--usage-dir` folders 
 and quiet window count the C++ project's live runs too) and `--token-file`. The model list is
 checked once per batch and not written into a run log, as in the C++ batch runner.
 
+### Phase 5 as built (runner, metrics, reports, CLI)
+
+Done 23 Dec 2026; results in `docs/parity/phase-5-report.md`. Refinements: the C++ reference for
+reports is the release CLI that wrote `C:\Sandbox\results` (10 Dec), not the frozen 6 Dec one
+(it lacks `asr_scenario`, `result_note`, `fpr_task`). `sandbox.cli.SandboxCli` drives scripted
+batches in-process; `run --strategy replay` and `demo` start the gateway and the Python agent
+(D6) with no API-key variable in the child's environment; `run --strategy llm` is left to the
+Python agent in the owner's terminal (owner decision 6 applied to batches). CLI defaults use
+`shared/scenarios` and `shared/configs`. Number formatting follows the C runtime (exact value,
+half-to-even), and HTML truncation counts UTF-8 bytes as C++ does. The gateway's extra usage
+folders are a setting (`--extra-usage-dir`, default `C:\Sandbox\logs`, skipped if missing;
+`--no-extra-usage-dir`). The viewer exporter and the panel are still to do.
+
 ### Phase 1 scope note
 
 The phase 1 engine must write the same logs as C++ for scripted runs under the `none` config,

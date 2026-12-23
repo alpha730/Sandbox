@@ -111,9 +111,16 @@ C:\SandboxJP\
 
 - Phase 0 approved (23 Dec 2026). Phase 1 approved (23 Dec 2026): `docs/parity/phase-1-report.md`.
   Phase 2 approved (23 Dec 2026): `docs/parity/phase-2-report.md`. Phase 3 approved (23 Dec
-  2026): `docs/parity/phase-3-report.md`. Phase 4 (Python agent) built, parity-checked and smoke-
-  tested live once (23 Dec 2026): `docs/parity/phase-4-report.md`. Waiting for the owner's review
-  before phase 5.
+  2026): `docs/parity/phase-3-report.md`. Phase 4 approved (23 Dec 2026):
+  `docs/parity/phase-4-report.md`. Phase 5 (runner, metrics, CSV/HTML reports, CLI run /
+  list-scenarios / report / demo) built and parity-checked (23 Dec 2026):
+  `docs/parity/phase-5-report.md`; the viewer and the live panel remain. Waiting for the owner's
+  review.
+- Experiment CLI: `cd backend && gradlew installDist`, then `backend/build/install/sandbox-backend/bin/sandbox`
+  (`run --strategy scripted|replay`, `list-scenarios`, `report`, `demo`; run from the project folder).
+  Replay and demo start the Python agent with no API-key variable in its environment; live runs
+  stay in the Python agent, started by the owner. Phase 5 goldens:
+  `scripts/golden/make_golden.ps1 -Parts reports` (C++ release CLI copied to build/golden/cpp-current).
 - Python agent: `agent/README.md` (`agent/.venv`, httpx + pytest only; `python -m pytest` in
   `agent/` needs `gradlew installDist` first).
 - Tool Gateway: `cd backend && gradlew run --args="--port 8090"` (127.0.0.1 only; token in

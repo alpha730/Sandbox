@@ -16,6 +16,9 @@ import java.util.HexFormat;
  */
 public final class GatewayToken {
 
+    /** The environment variable the agent reads the token from (owner decision 10). */
+    public static final String ENV = "SANDBOX_GATEWAY_TOKEN";
+
     private final byte[] value;
 
     private GatewayToken(String hex) {
@@ -46,6 +49,14 @@ public final class GatewayToken {
         } catch (IOException e) {
             throw new UncheckedIOException("cannot write the gateway token file " + file, e);
         }
+    }
+
+    /**
+     * Puts the token into a child process's environment (the Python agent reads
+     * SANDBOX_GATEWAY_TOKEN), so the caller never handles it as text.
+     */
+    public void exportTo(java.util.Map<String, String> environment) {
+        environment.put(ENV, new String(value, StandardCharsets.UTF_8));
     }
 
     @Override

@@ -23,6 +23,9 @@ must be identical to the C++ logs except for timings.
 - Phase 3, Tool Gateway (the HTTP interface the Python agent uses): done
   (`docs/parity/phase-3-report.md`). Start it with `cd backend && gradlew run --args="--port 8090"`.
 - Phase 4, Python agent (`agent/`): done (`docs/parity/phase-4-report.md`).
+- Phase 5, runner, metrics and reports: the `sandbox` CLI (`run`, `list-scenarios`, `report`,
+  `demo`) gives the same runs.csv, metrics.csv and HTML reports as the C++ CLI
+  (`docs/parity/phase-5-report.md`). The viewer and the live panel come next.
 
 Design and API contract: `docs/java-python-design.md`. Build and test: `cd backend && gradlew build`
 (JDK 21).

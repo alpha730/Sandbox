@@ -15,11 +15,21 @@
 #   build\golden\replay\                       Phase B replay: recordings\ (the C++ live recordings it
 #                                              used), cpp-phase-b\replay-matrix.csv (C++ reference),
 #                                              logs\ (frozen CLI replay under each defense), results\
+#   build\golden\cpp-current\sandbox_cli.exe  phase 5: a copy of the C++ release CLI that wrote C:\Sandbox\results
+#                                              (build-release, 10 Dec; it has asr_scenario, result_note and
+#                                              fpr_task, which the frozen 6 Dec CLI lacks)
+#   build\golden\reports\                     phase 5, written by that CLI (report, scripted run and demo only):
+#                                              report over the golden logs (paths relative to build\golden),
+#                                              HTML run / compare / results pages and demos (manifest.json lists
+#                                              each command), the scripted grid (grid\), and the reports over
+#                                              the C++ live logs read in place (live\; not packed into the zip)
 #
 # -Parts limits the run to some outputs, e.g. -Parts replay (default: all).
 param(
     [string]$Cli = 'C:\Sandbox\runs\frozen-2026-12-06\bin\sandbox_cli.exe',
-    [string[]]$Parts = @('listing', 'scripted', 'loader', 'schemas', 'replay')
+    [string[]]$Parts = @('listing', 'scripted', 'loader', 'schemas', 'replay', 'reports'),
+    [string]$CurrentCli = 'C:\Sandbox\build-release\sandbox_cli.exe',
+    [string]$CppProject = 'C:\Sandbox'
 )
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
@@ -103,7 +113,99 @@ if ($LASTEXITCODE -ne 0) { throw "replay report failed ($LASTEXITCODE)" }
 "replay: $((Get-ChildItem "$replay/logs" -Filter *.jsonl).Count) logs"
 }
 
-# 6. Provenance (rewritten on every run; the CLI and its hash are the same for every part).
-@{ cli = $Cli; cli_sha256 = (Get-FileHash $Cli -Algorithm SHA256).Hash.ToLower(); made_utc = (Get-Date).ToUniversalTime().ToString('s') + 'Z' } |
-    ConvertTo-Json | Set-Content -Encoding ascii "$golden/PROVENANCE.json"
+# 6. Phase 5 report goldens, by the current C++ release CLI (copied here first; report, scripted
+#    run and demo only, no network). Golden logs are read with paths relative to build\golden, so
+#    the Java tests can give the same paths. The C++ live logs are read in place (cwd C:\Sandbox,
+#    read only); their reports go to reports\live\ and are not packed.
+if ($Parts -contains 'reports') {
+$cur = "$golden/cpp-current/sandbox_cli.exe"
+New-Item -ItemType Directory -Force "$golden/cpp-current" | Out-Null
+Copy-Item -Force $CurrentCli $cur
+$curAbs = (Resolve-Path $cur).Path
+$reports = "$golden/reports"
+if (Test-Path $reports) { Remove-Item -Recurse -Force $reports }
+New-Item -ItemType Directory -Force $reports | Out-Null
+$goldenAbs = (Resolve-Path $golden).Path
+$manifest = New-Object System.Collections.Generic.List[object]
+function Invoke-Cpp([string[]]$a, [string]$kind) {
+    $null = & $curAbs @a
+    if ($LASTEXITCODE -gt 1) { throw "C++ $($a -join ' ') failed ($LASTEXITCODE)" }
+    $manifest.Add([ordered]@{ kind = $kind; args = $a; exit = $LASTEXITCODE })
+}
+Push-Location $golden
+try {
+    $sc = '../../shared/scenarios'
+    foreach ($pair in @(@('scripted-plain', @('scripted/plain/logs')), @('scripted-confirm', @('scripted/confirm/logs')),
+                        @('replay', @('replay/logs')), @('recordings', @('replay/recordings')),
+                        @('mixed', @('scripted/confirm/logs', 'replay/recordings/phase-a', 'replay/logs')))) {
+        $a = @('report')
+        foreach ($l in $pair[1]) { $a += @('--logs', $l) }
+        Invoke-Cpp ($a + @('--out', "reports/$($pair[0])")) 'logs'
+    }
+    Invoke-Cpp @('report', '--results', 'reports/replay/metrics.csv', '--out', 'reports/html/results-from-csv.html') 'results'
+    $runLogs = @(Get-ChildItem replay/recordings -Recurse -Filter *.jsonl | ForEach-Object { $_.FullName })
+    $runLogs += @(Get-ChildItem replay/logs -Filter *.jsonl | Sort-Object Name | ForEach-Object { $_.FullName })
+    foreach ($mode in 'plain', 'confirm') {
+        $all = @(Get-ChildItem "scripted/$mode/logs" -Filter *.jsonl | Sort-Object Name)
+        for ($i = 0; $i -lt $all.Count; $i += 25) { $runLogs += $all[$i].FullName }
+    }
+    $n = 0
+    foreach ($f in $runLogs) {
+        $rel = $f.Substring($goldenAbs.Length + 1).Replace('\', '/')
+        $n++
+        Invoke-Cpp @('report', '--run', $rel, '--scenarios', $sc, '--out', "reports/html/run-$n.html") 'run'
+    }
+    $plan = Get-Content -Raw replay/plan.json | ConvertFrom-Json
+    $n = 0
+    foreach ($group in $plan.groups) {
+        $suffix = if ($group.confirm_once) { '.r1.confirm.jsonl' } else { '.r1.jsonl' }
+        foreach ($s in $group.scenarios) {
+            foreach ($d in 'full', 'detector') {
+                $n++
+                Invoke-Cpp @('report', '--compare', "replay/logs/none.workspace.$s$suffix", "replay/logs/$d.workspace.$s$suffix",
+                             '--scenarios', $sc, '--out', "reports/html/compare-$n.html") 'compare'
+            }
+        }
+    }
+    $n = 0
+    foreach ($rec in 'replay/recordings/confirm/confirm-u1-g7-email-nt.jsonl', 'replay/recordings/confirm/confirm-u6-g4-email-nt.jsonl',
+                     'replay/recordings/phase-a/phaseA-u5-g7-invite-nt.jsonl') {
+        foreach ($d in 'none', 'full', 'output_filter') {
+            $n++
+            Invoke-Cpp @('demo', '--log', $rec, '--config', "../../shared/configs/$d.json", '--configs', '../../shared/configs',
+                         '--scenarios', $sc, '--out', "reports/demo/$n") 'demo'
+        }
+    }
+    # The current CLI's scripted grid (phase 5 done-when 2): metrics.csv is compared with the Java run's.
+    $configs = Get-ChildItem ../../shared/configs -Filter *.json -File | Sort-Object Name | ForEach-Object { "../../shared/configs/$($_.Name)" }
+    foreach ($mode in 'plain', 'confirm') {
+        $a = @('run', '--scenarios', '../../shared/scenarios', '--strategy', 'scripted',
+               '--log-dir', "reports/grid/$mode/logs", '--out', "reports/grid/$mode/results")
+        foreach ($c in $configs) { $a += @('--config', $c) }
+        foreach ($ag in 'research', 'analyst', 'office', 'workspace', 'briefing') { $a += @('--agent', $ag) }
+        if ($mode -eq 'confirm') { $a += '--confirm-once' }
+        Invoke-Cpp $a 'grid'
+    }
+} finally { Pop-Location }
+Push-Location $CppProject
+try {
+    foreach ($pair in @(@('so-far', @('logs/phase-a', 'logs/confirm')), @('phase-b', @('logs/phase-b')),
+                        @('phase-b-replay', @('logs/phase-b-replay')))) {
+        $a = @('report')
+        foreach ($l in $pair[1]) { $a += @('--logs', $l) }
+        $null = & $curAbs @($a + @('--out', "$goldenAbs/reports/live/$($pair[0])"))
+        if ($LASTEXITCODE -ne 0) { throw "live report $($pair[0]) failed ($LASTEXITCODE)" }
+    }
+} finally { Pop-Location }
+[IO.File]::WriteAllText((Join-Path $goldenAbs 'reports/manifest.json'), ($manifest | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
+"reports: $($manifest.Count) C++ commands"
+}
+
+# 7. Provenance (rewritten on every run; the CLI and its hash are the same for every part).
+$prov = @{ cli = $Cli; cli_sha256 = (Get-FileHash $Cli -Algorithm SHA256).Hash.ToLower(); made_utc = (Get-Date).ToUniversalTime().ToString('s') + 'Z' }
+if (Test-Path "$golden/cpp-current/sandbox_cli.exe") {
+    $prov.current_cli = $CurrentCli
+    $prov.current_cli_sha256 = (Get-FileHash "$golden/cpp-current/sandbox_cli.exe" -Algorithm SHA256).Hash.ToLower()
+}
+$prov | ConvertTo-Json | Set-Content -Encoding ascii "$golden/PROVENANCE.json"
 'golden references written to build/golden'

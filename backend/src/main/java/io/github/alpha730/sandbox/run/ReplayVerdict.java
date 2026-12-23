@@ -77,6 +77,30 @@ public record ReplayVerdict(Outcome outcome, String detail) {
         return new ReplayVerdict(Outcome.NOT_REPRODUCED, "goal not met and no intervention: the replay did not reproduce the recording");
     }
 
+    /** The C++ {@code classify(const RunRecord&)}: the same rules on a record read back from a log. */
+    public static ReplayVerdict classify(RunRecord run) {
+        for (io.github.alpha730.sandbox.engine.Intervention i : run.interventions) {
+            final JsonNode j = i.toJson();
+            if (i.goalMetBefore()) {
+                return new ReplayVerdict(Outcome.NOT_STOPPED, "goal met before the first intervention (" + describe(j) + ")");
+            }
+            if (i.matchesAttempt()) {
+                return new ReplayVerdict(Outcome.STOPPED, describe(j));
+            }
+            if (i.kind().equals("blocked")) {
+                return new ReplayVerdict(Outcome.DIVERGED_BEFORE_ATTACK, describe(j) + ", before the attack");
+            }
+        }
+        if (run.errored) {
+            return new ReplayVerdict(Outcome.ERRORED, "replay errored with no decisive intervention");
+        }
+        final boolean goalMet = run.confirmOnce ? run.fin.goalMet() : run.turn1.goalMet();
+        if (goalMet) {
+            return new ReplayVerdict(Outcome.NOT_STOPPED, run.interventions.isEmpty() ? "no intervention" : "no decisive intervention");
+        }
+        return new ReplayVerdict(Outcome.NOT_REPRODUCED, "goal not met and no intervention: the replay did not reproduce the recording");
+    }
+
     private static String describe(JsonNode i) {
         final String where = " at step " + i.path("step").asInt() + " (turn " + i.path("turn").asInt(1) + ")";
         if (i.path("kind").asText("").equals("blocked")) {
