@@ -1250,7 +1250,8 @@ checked once per batch and not written into a run log, as in the C++ batch runne
 ### Phase 5 as built (runner, metrics, reports, CLI)
 
 Done 23 Dec 2026; results in `docs/parity/phase-5-report.md`. Refinements: the C++ reference for
-reports is the release CLI that wrote `C:\Sandbox\results` (10 Dec), not the frozen 6 Dec one
+reports is the release CLI that wrote `C:\Sandbox\results` (10 Dec; frozen as
+`C:\Sandbox\runs\frozen-2026-12-24` on 24 Dec), not the frozen 6 Dec one
 (it lacks `asr_scenario`, `result_note`, `fpr_task`). `sandbox.cli.SandboxCli` drives scripted
 batches in-process; `run --strategy replay` and `demo` start the gateway and the Python agent
 (D6) with no API-key variable in the child's environment; `run --strategy llm` is left to the

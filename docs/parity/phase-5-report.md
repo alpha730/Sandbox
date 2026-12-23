@@ -22,19 +22,32 @@ pass against the committed goldens zip alone, as CI runs them.
 ### The C++ reference
 
 The frozen 6 Dec CLI (phases 1–4) predates `asr_scenario`, `result_note` and `fpr_task`, so it
-is not the reference here. The references come from the C++ release CLI that wrote
-`C:\Sandbox\results` (`C:\Sandbox\build-release\sandbox_cli.exe`, 10 Dec 2026, SHA-256
-`fa96106678b633050f95356f12438f1931537376d9567006c8aeb6e73fa643fc`). It is copied to
-`build/golden/cpp-current/` and run by `scripts/golden/make_golden.ps1 -Parts reports` for
-`report`, scripted `run` and `demo` only. **Pending (owner, 23 Dec 2026): the reference must be a frozen build in
-`C:\Sandbox\runs\`. No such folder for the 10 Dec release exists yet (only `frozen-2026-11-28`,
-`-12-04` and `-12-06`), so `build/golden/cpp-current/` is kept until it does. Then
-`make_golden.ps1 -CurrentCli <frozen>\bin\sandbox_cli.exe` regenerates the goldens, the checks
-are rerun, and its MANIFEST hash is recorded here.** Run today over the live logs, it reproduces the 11 files
-in `C:\Sandbox\results` byte for byte, so the Java outputs equal both. The goldens zip now also
-holds the C++ reports over the golden logs, the HTML pages, the demos and the grid's metrics.csv
-(10.2 MB, was 9.0). The reports over the live logs are not in the zip. A secret scan of
-`build/golden/reports` found nothing.
+is not the reference here. The reference is the C++ release CLI that wrote `C:\Sandbox\results`
+(built 10 Dec 2026 from the sources of `cpp-final`). It was frozen on 24 Dec 2026 (owner's one-time
+exception to "never modify C:\Sandbox") as **`C:\Sandbox\runs\frozen-2026-12-24`**:
+
+| | |
+|---|---|
+| `MANIFEST.json` SHA-256 | `8ec9113934272ec26ad7f509f5632cb44bb9e02e1eff9753973eb85987da6469` |
+| `bin/sandbox_cli.exe` SHA-256 | `fa96106678b633050f95356f12438f1931537376d9567006c8aeb6e73fa643fc` (equal to the binary used before, so nothing was rebuilt) |
+| source tree (MANIFEST `source_sha256`, 393 files) | `06e6e142ac552c6f…`; `git_commit` `e45e518`, the local commit that adds only `docs/port/` on top of `cceb11d` = tag `cpp-final` (docs are not part of the hashed sources) |
+| data (configs + scenarios, 81 files) | `1514ccc98a25f6f5…`, unchanged since the 6 Dec freeze |
+
+Why no rebuild: the binary's link time (23:20) is a few minutes before the last source timestamps
+(23:24, when the final commits were made), but it holds the final `frontend/viewer.html`
+verbatim and every feature of those commits, and an MSVC rebuild would give another hash anyway
+(link timestamps).
+
+`scripts/golden/make_golden.ps1` runs it in place (`-CurrentCli`, now the default; parts `reports`
+and `viewer`) for `report`, scripted `run`, `demo` and `viewer` only; the copy in
+`build/golden/cpp-current/` is gone. Regenerated with the frozen CLI, every golden that comes from
+existing logs (271 files) is byte-identical to before. The grid and the demos are new runs: the
+grid's metrics.csv is identical except the two timing columns, and the demo pages and logs are
+identical after masking times. Run over the live logs, the frozen CLI reproduces the 11 files in
+`C:\Sandbox\results` byte for byte, so the Java outputs equal both. The goldens zip holds the C++
+reports over the golden logs, the HTML and viewer pages, the demos and the grid's metrics.csv
+(10.5 MB). The reports over the live logs are not in it. A secret scan of `build/golden/reports`
+found nothing.
 
 ## Small fixes before phase 5
 

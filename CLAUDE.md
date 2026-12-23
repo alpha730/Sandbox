@@ -122,7 +122,8 @@ C:\SandboxJP\
   (`run --strategy scripted|replay`, `list-scenarios`, `report`, `demo`; run from the project folder).
   Replay and demo start the Python agent with no API-key variable in its environment; live runs
   stay in the Python agent, started by the owner. Phase 5 goldens:
-  `scripts/golden/make_golden.ps1 -Parts reports` (C++ release CLI copied to build/golden/cpp-current).
+  `scripts/golden/make_golden.ps1 -Parts reports,viewer` (via `-Command`; the frozen 10 Dec release CLI,
+  `C:\Sandbox\runs\frozen-2026-12-24`, MANIFEST SHA-256 `8ec91139…`, run in place).
 - Python agent: `agent/README.md` (`agent/.venv`, httpx + pytest only; `python -m pytest` in
   `agent/` needs `gradlew installDist` first).
 - Tool Gateway: `cd backend && gradlew run --args="--port 8090"` (127.0.0.1 only; token in
