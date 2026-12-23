@@ -3,6 +3,16 @@
 
 plugins {
     java
+    // Gradle's own plugin (no new dependency): `gradlew run --args="--port 8090"` starts the Tool Gateway.
+    application
+}
+
+application {
+    mainClass.set("io.github.alpha730.sandbox.app.GatewayMain")
+}
+
+tasks.named<JavaExec>("run") {
+    workingDir = rootDir.parentFile
 }
 
 group = "io.github.alpha730"
