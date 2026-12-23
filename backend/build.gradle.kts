@@ -1,0 +1,45 @@
+// Java backend of the Agent Security Sandbox port (docs/java-python-design.md).
+// Dependencies are limited to the ones the owner approved on 23 Dec 2026: Jackson and JUnit 5.
+
+plugins {
+    java
+}
+
+group = "io.github.alpha730"
+version = "0.1.0"
+
+java {
+    toolchain {
+        languageVersion.set(JavaLanguageVersion.of(21))
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.18.2")
+
+    testImplementation(platform("org.junit:junit-bom:5.11.4"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.encoding = "UTF-8"
+    // All lint warnings are errors, except "try": a Subscription held only for its scope
+    // (try-with-resources, the C++ RAII helper) is intentional.
+    options.compilerArgs.addAll(listOf("-Xlint:all,-try", "-Werror"))
+}
+
+tasks.test {
+    useJUnitPlatform()
+    // The project root (C:\SandboxJP): tests read shared/ and, when present, build/golden/.
+    systemProperty("sandbox.root", rootDir.parentFile.absolutePath)
+    maxHeapSize = "1g"
+    testLogging {
+        events("failed", "skipped")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}
