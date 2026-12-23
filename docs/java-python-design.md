@@ -1213,6 +1213,22 @@ The design is approved. The answers to §12, which override anything above that 
 Done 23 Dec 2026; results, accepted differences and the classes added beyond the class map in
 `docs/parity/phase-1-report.md`.
 
+### Phase 1 review decisions (23 Dec 2026)
+
+- The C++ goldens are committed so CI runs the parity tests: one deterministic zip,
+  `testdata/golden/cpp-golden.zip` (over ~10 MB unzipped), unpacked by the tests, after a secret
+  scan (`scripts/golden/scan_secrets.ps1`).
+- Remote `https://github.com/alpha730/SandboxJP.git` (private); push `main`, never force-push.
+
+### Phase 2 as built
+
+Done 23 Dec 2026; results, golden provenance and the classes added in
+`docs/parity/phase-2-report.md`. Pulled forward for the replay criterion: `llm.ChatFormat`,
+`llm.LLMResponse`, `llm.TokenUsage` (from phases 3–4) and `run.ReplayVerdict` (from phase 5). The
+Java replay strategy that serves recorded replies is test code only (D6 is unchanged: product
+replay goes through Python). The replay goldens include the 11 C++ live recordings that the
+Phase B replay used (inputs of `ReplayParityTest`, secret-scanned).
+
 ### Phase 1 scope note
 
 The phase 1 engine must write the same logs as C++ for scripted runs under the `none` config,

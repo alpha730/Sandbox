@@ -1,8 +1,8 @@
 # Builds and tests the Java backend on Windows and Ubuntu (owner decision 9). No API key and no
-# network calls in the tests. The C++ golden parity tests (build/golden, made locally by
-# scripts/golden/make_golden.ps1 from the frozen C++ binaries) are skipped here because those
-# binaries are not in the repository; every other test, including the tool-schema parity test,
-# runs. pytest is added once the Python agent exists (phase 4).
+# network calls in the tests. The C++ golden parity tests run here too: they read the committed
+# testdata/golden/cpp-golden.zip (made from the frozen C++ binaries by
+# scripts/golden/make_golden.ps1 + pack_golden.py), unpacked by the tests. pytest is added once
+# the Python agent exists (phase 4).
 name: ci
 
 on:

@@ -29,4 +29,5 @@ gradlew test --tests "io.github.alpha730.sandbox.parity.*"
 
 The parity tests compare with C++ references in `../build/golden/`, made by
 `../scripts/golden/make_golden.ps1` from the frozen C++ binaries (Windows only). Without them the
-golden tests are skipped, as in CI. Results: `../docs/parity/phase-1-report.md`.
+tests unpack the committed `../testdata/golden/cpp-golden.zip` (as in CI). Results:
+`../docs/parity/phase-1-report.md`, `../docs/parity/phase-2-report.md`.

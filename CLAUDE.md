@@ -109,12 +109,17 @@ C:\SandboxJP\
 
 ## Status and commands
 
-- Phase 0 approved (23 Dec 2026). Phase 1 built and parity-checked (23 Dec 2026):
-  `docs/parity/phase-1-report.md`. Waiting for the owner's review before phase 2.
+- Phase 0 approved (23 Dec 2026). Phase 1 approved (23 Dec 2026): `docs/parity/phase-1-report.md`.
+  Phase 2 built and parity-checked (23 Dec 2026): `docs/parity/phase-2-report.md`. Waiting for
+  the owner's review before phase 3.
+- Remote: `https://github.com/alpha730/SandboxJP.git` (private), branch `main`; never force-push.
 - Build and test (JDK 21): `cd backend && gradlew build`.
 - C++ golden references (Windows, frozen C++ binaries, scripted/replay only):
-  `powershell -File scripts\golden\make_golden.ps1` writes `build\golden\` (gitignored). The
-  parity tests use it when present and are skipped without it (as in CI).
+  `powershell -File scripts\golden\make_golden.ps1` writes `build\golden\` (gitignored). After
+  a secret scan (`scripts\golden\scan_secrets.ps1 build\golden`), `python -I
+  scripts/golden/pack_golden.py build/golden testdata/golden/cpp-golden.zip` packs it into the
+  committed zip (owner decision, 23 Dec 2026). The parity tests use `build\golden\` when present,
+  otherwise the zip (unpacked into `backend\build\golden-zip\`), so CI runs them too.
 - Logs are compared with `LogDiff` (identical except the design §6.4 masked fields).
 
 ## Coding conventions
