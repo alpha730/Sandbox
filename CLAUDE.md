@@ -110,8 +110,11 @@ C:\SandboxJP\
 ## Status and commands
 
 - Phase 0 approved (23 Dec 2026). Phase 1 approved (23 Dec 2026): `docs/parity/phase-1-report.md`.
-  Phase 2 built and parity-checked (23 Dec 2026): `docs/parity/phase-2-report.md`. Waiting for
-  the owner's review before phase 3.
+  Phase 2 approved (23 Dec 2026): `docs/parity/phase-2-report.md`. Phase 3 (Tool Gateway) built
+  and parity-checked (23 Dec 2026): `docs/parity/phase-3-report.md`. Waiting for the owner's
+  review before phase 4.
+- Tool Gateway: `cd backend && gradlew run --args="--port 8090"` (127.0.0.1 only; token in
+  `logs/.gateway-token`, passed to the agent as `SANDBOX_GATEWAY_TOKEN`; never printed).
 - Remote (owner decision, 23 Dec 2026): `origin` = `https://github.com/alpha730/Sandbox.git`.
   Branch layout there: **`main` = the finished C++ reference implementation** (never push to it),
   **`java-python-port` = this port** (`git push -u origin main:java-python-port`; local `main`

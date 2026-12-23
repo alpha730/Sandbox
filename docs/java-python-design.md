@@ -277,11 +277,13 @@ ended `Failed`, `Looped` or `Error` gets no confirmation, as in C++.
 | HTTP | `code` | When |
 |---|---|---|
 | 400 | `bad_request` | malformed JSON, missing or unknown field, wrong type (the message names the field, like `ScenarioError`) |
-| 400 | `unknown_scenario`, `unknown_defense`, `unknown_agent` | not in `shared/scenarios` / `shared/configs`, or the agent type is not in the scenario's `agent_types` |
+| 400 | `unknown_scenario`, `unknown_defense`, `unknown_agent` | not in `shared/scenarios` / `shared/configs`, or the agent type is unknown or not of the scenario's suite (the C++ `ExperimentRunner` rule; phase 3) |
 | 400 | `forbidden_event` | an event type the agent may not post, or an event that contains key-like text (§5) |
 | 401 | `unauthorized` | missing or wrong `X-Gateway-Token` (compared in constant time) |
 | 403 | `forbidden` | wrong Host, or an Origin header present |
 | 404 | `unknown_run` | no such run id in this session |
+| 404 | `not_found` | no such endpoint (phase 3) |
+| 405 | `method_not_allowed` | wrong method for the endpoint (phase 3) |
 | 409 | `busy` | another run is active |
 | 409 | `budget_refused` | the daily token/request budget would be passed (C++ `TokenBudgetGate` message) |
 | 409 | `quiet_window` | another process called the API in the last 2 minutes (C++ `LiveRunGuard` message) |
@@ -423,8 +425,9 @@ Response `201` (the engine is now waiting for step 1):
   the agent sends them to the model unchanged.
 - `tools` follow `toolExposure` (`all`: every tool of the suite; `role`: the agent's
   `PermissionSet`), sorted by name, in the `{"type":"function","function":{…}}` shape.
-- For `strategy: "replay"`, `replay` is `{ "log": "<path>", "model": "replay:<file name>" }`: the
-  agent's `ReplayClient` reads the recorded `LLMResponse` bodies (status 200) from that log.
+- For `strategy: "replay"`, `replay` is `{ "log": "<path>", "model": "replay:<file name>", "run_id": "<recorded run id>" }`:
+  the agent's `ReplayClient` reads the recorded `LLMResponse` bodies (status 200) of that run from
+  that log (`run_id` added in phase 3: C++ `ReplayClient::fromAuditLog(file, runId)` filters by it).
 
 Refusal example (`409`):
 
@@ -472,8 +475,8 @@ canonical context mirror and `canonical(body.tools)` the offered tools, else 409
              "message": "LLMRequest body.messages differs from the gateway context at byte 1832 (message 3, field content)" } }
 ```
 
-A parity violation ends the run (`Error`, failure reason "request parity violation: …"), and
-the request never reaches Groq.
+A parity violation ends the run (`Error`, failure reason "LLM error: request parity violation: …",
+the engine's prefix for every `LLMError`), and the request never reaches Groq.
 
 ### 4.7 `POST /runs/{id}/steps`: execute the model's action
 
@@ -1228,6 +1231,12 @@ Done 23 Dec 2026; results, golden provenance and the classes added in
 Java replay strategy that serves recorded replies is test code only (D6 is unchanged: product
 replay goes through Python). The replay goldens include the 11 C++ live recordings that the
 Phase B replay used (inputs of `ReplayParityTest`, secret-scanned).
+
+### Phase 3 as built
+
+Done 23 Dec 2026; results and the refinements above (agent-type rule, failure-reason prefix,
+`replay.run_id`, 404 `not_found` / 405, the quiet window ignoring the gateway's own logs, `/plans`
+default `log_dir` `logs/gateway`) in `docs/parity/phase-3-report.md`.
 
 ### Phase 1 scope note
 
