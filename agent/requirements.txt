@@ -1,0 +1,4 @@
+# The only third-party packages of the agent (owner decision 4). Install into agent/.venv:
+#   python -m venv agent/.venv && agent/.venv/Scripts/python -m pip install -r agent/requirements.txt
+httpx==0.29.0
+pytest==9.2.0

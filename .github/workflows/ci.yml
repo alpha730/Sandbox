@@ -1,8 +1,8 @@
 # Builds and tests the Java backend on Windows and Ubuntu (owner decision 9). No API key and no
 # network calls in the tests. The C++ golden parity tests run here too: they read the committed
 # testdata/golden/cpp-golden.zip (made from the frozen C++ binaries by
-# scripts/golden/make_golden.ps1 + pack_golden.py), unpacked by the tests. pytest is added once
-# the Python agent exists (phase 4).
+# scripts/golden/make_golden.ps1 + pack_golden.py), unpacked by the tests. The agent job runs
+# pytest against the built Java gateway (fake models, replays; never the network or an API key).
 #
 # This file lives only on the java-python-port branch of alpha730/Sandbox; main keeps the C++
 # project and its own workflow, unchanged.
@@ -45,3 +45,37 @@ jobs:
         run: |
           PY=$(command -v python3 || command -v python)
           "$PY" ../scripts/ci/test_report.py build/test-results/test build-output.txt
+
+  agent:
+    name: agent (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Build the gateway
+        shell: bash
+        working-directory: backend
+        run: ./gradlew installDist --console=plain
+      - name: Install the agent's requirements
+        shell: bash
+        run: python -m pip install --disable-pip-version-check -r agent/requirements.txt
+      - name: pytest
+        shell: bash
+        working-directory: agent
+        run: |
+          set -o pipefail
+          python -m pytest -q --junitxml=build/pytest.xml 2>&1 | tee build-output.txt
+      - name: Test report
+        if: always()
+        shell: bash
+        run: python scripts/ci/test_report.py agent/build agent/build-output.txt

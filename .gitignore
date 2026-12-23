@@ -52,3 +52,6 @@ scratch/
 
 # CI: the Gradle output kept for the test report
 backend/build-output.txt
+agent/build/
+agent/build-output.txt
+*.pyc

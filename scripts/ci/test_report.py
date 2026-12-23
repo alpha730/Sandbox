@@ -1,6 +1,7 @@
 """CI test report: totals, every failed test as a GitHub annotation, the slowest test classes.
 
     python scripts/ci/test_report.py backend/build/test-results/test backend/build-output.txt
+    python scripts/ci/test_report.py agent/build agent/build-output.txt          (pytest --junitxml)
 
 Annotations are readable in the run page (and through the public API without logs access). If
 there are no test results, the last lines of the Gradle output are reported instead, so a build
@@ -32,8 +33,11 @@ def main() -> int:
     total = skipped = failed = 0
     slow = []
     notes = 0
+    suites = []
     for path in files:
-        suite = ET.parse(path).getroot()
+        root = ET.parse(path).getroot()
+        suites += [root] if root.tag == "testsuite" else list(root.iter("testsuite"))  # Gradle / pytest JUnit files
+    for suite in suites:
         total += int(suite.get("tests", 0))
         skipped += int(suite.get("skipped", 0))
         failed += int(suite.get("failures", 0)) + int(suite.get("errors", 0))
