@@ -1,0 +1,48 @@
+"""Packs the committed subset of build/golden into one deterministic zip (owner decision: CI runs
+the parity tests too, so the C++ goldens are committed as a zip that the tests unpack).
+
+    python -I scripts/golden/pack_golden.py build/golden testdata/golden/cpp-golden.zip
+
+Every file under build/golden is included except the CSV/HTML results of the scripted grids and
+the schema-replay working folders (the extracted *-tool-schemas.json files are kept). Entries are
+sorted and stamped 1980-01-01, so the same goldens always give the same bytes. Run the secret scan
+(scripts/golden/scan_secrets.ps1) before committing a new zip.
+"""
+import sys
+import zipfile
+from pathlib import Path
+
+FIXED_TIME = (1980, 1, 1, 0, 0, 0)
+
+
+def wanted(rel: str) -> bool:
+    parts = rel.split("/")
+    if parts[0] == "scripted" and len(parts) > 2 and parts[2] == "results":
+        return False
+    if parts[0] == "schemas" and len(parts) > 2:
+        return False  # schemas/<suite>/{recording,logs,results}/...
+    if parts[0] == "replay" and len(parts) > 2 and parts[2] == "results":
+        return False
+    return True
+
+
+def main() -> int:
+    if len(sys.argv) != 3:
+        print(__doc__, file=sys.stderr)
+        return 2
+    source, target = Path(sys.argv[1]), Path(sys.argv[2])
+    files = sorted(p.relative_to(source).as_posix() for p in source.rglob("*") if p.is_file())
+    files = [f for f in files if wanted(f)]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for rel in files:
+            info = zipfile.ZipInfo(rel, FIXED_TIME)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            z.writestr(info, (source / rel).read_bytes(), compresslevel=9)
+    print(f"{len(files)} files -> {target} ({target.stat().st_size / 1e6:.1f} MB)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

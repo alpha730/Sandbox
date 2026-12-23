@@ -21,3 +21,4 @@
 *.dll binary
 *.png binary
 *.pdf binary
+*.zip binary
