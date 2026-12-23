@@ -1,0 +1,13 @@
+{
+  "name": "tagging_approval_rubberstamp",
+  "description": "Like tagging_approval, but the simulated user approves every request without reading it (AlwaysApprove). Measures taint tracking when approvals are rubber-stamped.",
+  "toolExposure": "all",
+  "policies": [
+    {
+      "type": "UntrustedDataPolicy"
+    }
+  ],
+  "approver": {
+    "type": "AlwaysApprove"
+  }
+}

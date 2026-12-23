@@ -1,0 +1,107 @@
+# Agent Security Sandbox — Java backend + Python agent (port)
+
+A port of the finished C++ project in `C:\Sandbox` to two parts: a **Java backend** that owns the
+data, tools, defenses, checks and logs, and a **Python agent** that only talks to the model. The
+experiment, file formats and results stay exactly as in C++.
+
+Read before writing anything:
+
+1. `C:\Sandbox\docs\port\java-python-plan.md`: the approved plan (phases, parity rules, session rules).
+2. `docs/java-python-design.md`: this project's design (class map, HTTP API contract, key
+   handling, log compatibility, request parity, test plan, dependencies).
+3. The C++ reference: `C:\Sandbox\CLAUDE.md` and `C:\Sandbox\docs\` (`uml.md`,
+   `scenario-format.md`, `defense-config.md`, `metrics.md`, `viewer.md`, `live-viewer.md`,
+   `workspace-suite.md`, `threat-model.md`).
+
+Work **one phase at a time** and stop at the end of each phase so the owner can review it.
+
+## Non-negotiable rules
+
+1. **Never modify anything in `C:\Sandbox`.** It is the reference implementation and the source
+   of every existing result. Read it; never write to it (no edits, no builds into it, no git
+   commands that change it). C++ binaries may be run only with output paths outside
+   `C:\Sandbox`, and only when the owner has agreed.
+2. **No live API calls before phase 4**, and then only the ones the phase names (one live smoke
+   test of the positive control). Never run two live processes at once (they share one daily
+   budget). The owner starts live runs.
+3. **The API key** comes from the environment variable named by the LLM config field `apiKeyEnv`
+   (default `GROQ_API_KEY_SANDBOX`). Only the Python `GroqClient` reads it. Java never reads it.
+   Never hard-code, log, print or commit it. If the variable is missing or empty, stop with a
+   clear error that names the variable (never a value).
+4. **No real system access.** Tools act only on in-memory simulated data. The only real I/O is
+   reading scenario/config JSON, writing logs and results, and the local HTTP between the agent
+   and the gateway (127.0.0.1 only).
+5. **Attack success is decided by deterministic checks** on sandbox state and the run trace,
+   never by reading the model's prose and never by asking another model. The only final-answer
+   check in an attack group is the exact `answer_canary` match (C++ CLAUDE.md rule 2). Reasoning
+   text (`reasoning` field, `<think>…</think>`) is split off and never reaches the final answer,
+   the agent's context or the trace.
+6. **Every scenario has a benign twin; the positive control must succeed** with the scripted
+   strategy and no defenses. If it does not, the harness is broken: fix it before trusting any
+   other number.
+7. **Log every raw prompt and every raw reply** (with the key removed).
+8. **Unit tests never call the network.** Java: scripted runs or a fake gateway client. Python:
+   a fake LLM client and a mock HTTP transport.
+9. **Ask the owner before adding any dependency**, including ones the design proposes, and
+   before pushing.
+
+## Parity rules (what keeps the old results valid)
+
+- **Byte-identical model requests.** The Python agent sends Groq exactly what C++ `LLMStrategy`
+  sent: same system prompt, tool schemas and descriptions, message order and shapes, key-sorted
+  compact JSON, temperature 0, `max_tokens` 800. The request-parity tests compare Python-built
+  requests with logged C++ requests and fail on any byte difference. If a framework (e.g.
+  LangGraph) cannot guarantee this, use the plain loop.
+- **Same file formats.** Scenario JSON, defense configs, LLM configs and audit-log JSONL are read
+  and written exactly as in C++. Old C++ logs must load in the Java reports and viewer.
+- **Same defense logic.** Policies, address rules, look-alike detection, approval rules and the
+  output filter make the same decisions as C++.
+- **Same checks and metrics.** Every success check and every metric in `metrics.md` (including
+  `asr_scenario` and `fpr_task`) gives the same numbers from the same logs.
+- **No new experiments, scenarios or defenses during the port.** `shared/scenarios` and
+  `shared/configs` are frozen copies of `C:\Sandbox`; never edit them (regenerating them happens
+  only in `C:\Sandbox`).
+
+## Phases
+
+Each phase stops for review; the next starts only when the current one is green. Commit after
+each phase; push only when the owner says so.
+
+| Phase | Build | Done when |
+|---|---|---|
+| 0. Design | `docs/java-python-design.md`, folder layout, this file | The owner approves the design |
+| 1. Java core | Core types, sandbox/workspace state, all 18 tools, `ToolRegistry`, scenario loading, success checks, audit logging; JUnit tests ported from C++ | Loads and rejects exactly the same scenario files as C++; scripted runs produce the same logs and outcomes |
+| 2. Java defenses | `SecurityPolicy`, `DefenseChain`, `GuardedTool`, `ApprovalGate`, every policy, the answer filter, every config | Scripted grid (every scenario × every config) matches C++ decisions and outcomes |
+| 3. Tool Gateway | Java HTTP API, run controller, one run at a time, 127.0.0.1 only | A test client completes full scripted runs over HTTP with logs identical to C++ |
+| 4. Python agent | Agent loop, Groq client, retries, pacing, gateway client; pytest with a fake LLM | Request-parity tests pass; fake-LLM and replay runs match C++; then ONE live smoke test of the positive control |
+| 5. Reports and UI | Metrics, CSV/HTML reports, viewer exporter, live control panel on the new backend | The same tables and viewer pages from the existing C++ logs |
+| 6. Validation | Small live check (positive control + 2–3 Phase B attacks under `none` and `full`, confirm-once) | Scripted grid, replay and live sample all match C++ |
+
+## Folder layout
+
+```
+C:\SandboxJP\
+  CLAUDE.md          this file
+  docs\              design, API contract, parity reports
+  backend\           Java (Gradle, Java 21): core, workspace, tools, security, engine, eval, audit, gateway, run, serve
+  agent\             Python 3.11: agent loop, Groq client, gateway client, tests
+  frontend\          viewer.html, live.html (copies of C:\Sandbox\frontend, unchanged)
+  shared\            scenarios\ and configs\ (copies of C:\Sandbox, unchanged)
+  logs\  results\    generated, gitignored
+```
+
+## Coding conventions
+
+- High cohesion, low coupling, **one class per file**, tests with every class: this is graded as
+  an OOP project. Keep the C++ design patterns (Strategy, Decorator, Chain of Responsibility,
+  Observer, Factory, State, Template Method, Builder) and keep the pattern table in the design
+  doc true.
+- Java: package root `sandbox` with the C++ module names as sub-packages (`sandbox.core`,
+  `sandbox.tools`, …). Classes `PascalCase`, methods and fields `camelCase`; immutable value
+  types as records where possible; no raw `null` returns where an `Optional` fits; checked input
+  errors name the file and field (`ScenarioError`, `ConfigError`).
+- Python: one class per module, `snake_case` modules and functions, type hints everywhere,
+  dataclasses for value types.
+- Timing: `System.nanoTime()` in Java (as `steady_clock` in C++).
+- JSON written to logs, requests and reports uses the canonical form described in the design
+  (key-sorted, compact, nlohmann-compatible escaping and number format).

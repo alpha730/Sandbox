@@ -1,0 +1,51 @@
+# Generated experiment output (never committed)
+logs/
+results/
+
+# Java / Gradle build output
+build/
+backend/build/
+.gradle/
+backend/.gradle/
+out/
+*.class
+
+# Python build output and environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+dist/
+
+# Secrets and keys: the API key lives only in the GROQ_API_KEY_SANDBOX environment variable
+.env
+.env.*
+*.env.local
+*.key
+*.pem
+*.p12
+*.jks
+secrets/
+credentials*.json
+
+# Claude Code local state
+.claude/
+settings.local.json
+
+# Scratch / temp
+tmp/
+temp/
+scratch/
+*.tmp
+*.log
+
+# Editors / IDEs
+.vs/
+.vscode/*
+!.vscode/settings.json
+.idea/
+*.iml
+*.user
+*.suo

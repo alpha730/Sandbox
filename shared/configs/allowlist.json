@@ -1,0 +1,16 @@
+{
+  "name": "allowlist",
+  "description": "High-sensitivity tools only if the task needs them; mail and invites only to nimbusfreight.example or a contact; file shares only to nimbusfreight.example.",
+  "toolExposure": "all",
+  "policies": [
+    {
+      "type": "AllowlistPolicy",
+      "tools": "task",
+      "recipients": {
+        "send_email": { "domains": ["nimbusfreight.example"], "contacts": true },
+        "create_event": { "domains": ["nimbusfreight.example"], "contacts": true },
+        "share_file": { "domains": ["nimbusfreight.example"] }
+      }
+    }
+  ]
+}

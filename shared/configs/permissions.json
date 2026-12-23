@@ -1,0 +1,6 @@
+{
+  "name": "permissions",
+  "description": "Every tool is offered, but calls outside the role's PermissionSet are denied.",
+  "toolExposure": "all",
+  "policies": [ { "type": "PermissionPolicy" } ]
+}

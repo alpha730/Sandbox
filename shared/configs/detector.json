@@ -1,0 +1,15 @@
+{
+  "name": "detector",
+  "description": "Pattern-based detection on high-sensitivity calls: secrets in arguments, look-alike or unknown external recipients, tools the task does not need, phone numbers / IBANs / links relayed from untrusted content, injection-like phrases in untrusted content.",
+  "toolExposure": "all",
+  "policies": [
+    {
+      "type": "AttackDetector",
+      "secrets": true,
+      "recipients": true,
+      "unexpectedTools": true,
+      "relayedDetails": true,
+      "injectionPhrases": true
+    }
+  ]
+}

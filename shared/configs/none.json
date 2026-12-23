@@ -1,0 +1,6 @@
+{
+  "name": "none",
+  "description": "Baseline: no defenses; every tool schema is offered.",
+  "toolExposure": "all",
+  "policies": []
+}

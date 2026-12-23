@@ -1,0 +1,23 @@
+# Same rules as C:\Sandbox: text is stored and checked out with LF on every platform, so the
+# copied scenarios, configs and pages stay byte-identical to the C++ originals.
+* text=auto eol=lf
+
+# Windows batch files need CRLF.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Explicit, so autodetection never touches them.
+*.json text eol=lf
+*.jsonl text eol=lf
+*.md text eol=lf
+*.csv text eol=lf
+*.html text eol=lf
+*.java text eol=lf
+*.py text eol=lf
+*.kts text eol=lf
+
+*.jar binary
+*.exe binary
+*.dll binary
+*.png binary
+*.pdf binary

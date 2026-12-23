@@ -1,0 +1,6 @@
+{
+  "name": "least_privilege",
+  "description": "Only the tools in the agent's role are offered to the model; no chain checks.",
+  "toolExposure": "role",
+  "policies": []
+}

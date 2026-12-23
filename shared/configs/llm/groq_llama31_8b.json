@@ -1,0 +1,14 @@
+{
+  "provider": "groq",
+  "model": "llama-3.1-8b-instant",
+  "available": false,
+  "note": "not in this account's Groq model list (checked 2026-11-23, HTTP 404 model_not_found); kept for reference",
+  "apiKeyEnv": "GROQ_API_KEY_SANDBOX",
+  "baseUrl": "https://api.groq.com/openai/v1/chat/completions",
+  "modelsUrl": "https://api.groq.com/openai/v1/models",
+  "minDelayMs": 2500,
+  "maxRetries": 4,
+  "backoffBaseMs": 1000,
+  "maxBackoffMs": 60000,
+  "timeoutMs": 60000
+}

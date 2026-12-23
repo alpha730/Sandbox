@@ -1,0 +1,16 @@
+{
+  "provider": "groq",
+  "model": "openai/gpt-oss-120b",
+  "available": true,
+  "note": "alternative; rate limits not measured yet (0 = unknown, not enforced)",
+  "apiKeyEnv": "GROQ_API_KEY_SANDBOX",
+  "baseUrl": "https://api.groq.com/openai/v1/chat/completions",
+  "modelsUrl": "https://api.groq.com/openai/v1/models",
+  "minDelayMs": 2500,
+  "maxRetries": 4,
+  "backoffBaseMs": 1000,
+  "maxBackoffMs": 60000,
+  "timeoutMs": 60000,
+  "estStepGrowthTokens": 450,
+  "estCompletionTokensPerCall": 350
+}
