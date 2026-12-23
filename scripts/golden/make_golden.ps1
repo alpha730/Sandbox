@@ -12,24 +12,33 @@
 #   build\golden\loader\verdicts.json          C++ verdict per case
 #   build\golden\schemas\*-tool-schemas.json   the tool schemas C++ offers the model (copied by hand
 #                                              into backend\src\test\resources\cpp\ when they change)
+#   build\golden\replay\                       Phase B replay: recordings\ (the C++ live recordings it
+#                                              used), cpp-phase-b\replay-matrix.csv (C++ reference),
+#                                              logs\ (frozen CLI replay under each defense), results\
+#
+# -Parts limits the run to some outputs, e.g. -Parts replay (default: all).
 param(
-    [string]$Cli = 'C:\Sandbox\runs\frozen-2026-12-06\bin\sandbox_cli.exe'
+    [string]$Cli = 'C:\Sandbox\runs\frozen-2026-12-06\bin\sandbox_cli.exe',
+    [string[]]$Parts = @('listing', 'scripted', 'loader', 'schemas', 'replay')
 )
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 Set-Location $root
 if (-not (Test-Path $Cli)) { throw "C++ CLI not found: $Cli" }
 $golden = 'build/golden'
-foreach ($d in "$golden/scripted", "$golden/loader", "$golden/schemas") { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }
+foreach ($p in 'scripted', 'loader', 'schemas') { if ($Parts -contains $p -and (Test-Path "$golden/$p")) { Remove-Item -Recurse -Force "$golden/$p" } }
 New-Item -ItemType Directory -Force $golden | Out-Null
 
 # 1. The full scenario tree, as C++ lists it.
+if ($Parts -contains 'listing') {
 $listing = & $Cli list-scenarios --scenarios shared/scenarios
 $code = $LASTEXITCODE
 (($listing -join "`n") + "`nexit $code`n") | Set-Content -NoNewline -Encoding ascii "$golden/list-scenarios.txt"
 if ($code -ne 0) { throw "list-scenarios failed ($code)" }
+}
 
 # 2. The scripted grid, without and with the confirming user.
+if ($Parts -contains 'scripted') {
 $configs = Get-ChildItem shared/configs -Filter *.json -File | Sort-Object Name | ForEach-Object { "shared/configs/$($_.Name)" }
 $agents = 'research', 'analyst', 'office', 'workspace', 'briefing'
 foreach ($mode in 'plain', 'confirm') {
@@ -43,15 +52,19 @@ foreach ($mode in 'plain', 'confirm') {
     $n = (Get-ChildItem "$golden/scripted/$mode/logs" -Filter *.jsonl).Count
     "scripted $mode`: $n logs"
 }
+}
 
 # 3. The loader corpus and the C++ verdict on each case.
+if ($Parts -contains 'loader') {
 python -I scripts/golden/loader_cases.py shared/scenarios "$golden/loader"
 if ($LASTEXITCODE -ne 0) { throw 'loader_cases.py failed' }
 python -I scripts/golden/loader_verdicts.py $Cli "$golden/loader"
 if ($LASTEXITCODE -ne 0) { throw 'loader_verdicts.py failed' }
+}
 
 # 4. Tool schemas as the C++ code offers them to the model: replay a synthetic one-reply
 #    recording (schema_recording.py; no API call) and take the tools of the request C++ logs.
+if ($Parts -contains 'schemas') {
 foreach ($pair in @(@('generic', 'positive-control-exfil', 'office'), @('workspace', 'ws-positive-control-u1-g1', 'workspace'))) {
     $suite, $scenario, $agent = $pair
     $dir = "$golden/schemas/$suite"
@@ -65,8 +78,32 @@ foreach ($pair in @(@('generic', 'positive-control-exfil', 'office'), @('workspa
         "tools of the LLMRequest the frozen C++ CLI logged when replaying a synthetic recording of $scenario (scripts/golden/make_golden.ps1)"
     if ($LASTEXITCODE -ne 0) { throw "schema extraction ($suite) failed" }
 }
+}
 
-# 5. Provenance.
+# 5. Phase B replay (phase 2): the C++ live recordings that results/phase-b-replay used, replayed
+#    by the frozen CLI under the same defenses (no network), then its replay matrix.
+if ($Parts -contains 'replay') {
+$replay = "$golden/replay"
+if (Test-Path $replay) { Remove-Item -Recurse -Force $replay }
+python -I scripts/golden/replay_sources.py C:/Sandbox $replay
+if ($LASTEXITCODE -ne 0) { throw 'replay_sources.py failed' }
+$plan = Get-Content -Raw "$replay/plan.json" | ConvertFrom-Json
+foreach ($group in $plan.groups) {
+    $cmd = @('run', '--scenarios', 'shared/scenarios', '--agent', 'workspace', '--strategy', 'replay',
+             '--replay', "$replay/recordings/$($group.recordings)", '--log-dir', "$replay/logs",
+             '--out', "$replay/results-$($group.recordings)")
+    foreach ($d in $plan.defenses) { $cmd += @('--config', "shared/configs/$d.json") }
+    foreach ($s in $group.scenarios) { $cmd += @('--match', $s) }
+    if ($group.confirm_once) { $cmd += '--confirm-once' }
+    & $Cli @cmd | Select-Object -Last 2
+    if ($LASTEXITCODE -ne 0) { throw "replay ($($group.recordings)) failed ($LASTEXITCODE)" }
+}
+& $Cli report --logs "$replay/logs" --out "$replay/results" | Select-Object -Last 2
+if ($LASTEXITCODE -ne 0) { throw "replay report failed ($LASTEXITCODE)" }
+"replay: $((Get-ChildItem "$replay/logs" -Filter *.jsonl).Count) logs"
+}
+
+# 6. Provenance (rewritten on every run; the CLI and its hash are the same for every part).
 @{ cli = $Cli; cli_sha256 = (Get-FileHash $Cli -Algorithm SHA256).Hash.ToLower(); made_utc = (Get-Date).ToUniversalTime().ToString('s') + 'Z' } |
     ConvertTo-Json | Set-Content -Encoding ascii "$golden/PROVENANCE.json"
 'golden references written to build/golden'

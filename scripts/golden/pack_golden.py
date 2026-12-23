@@ -4,7 +4,9 @@ the parity tests too, so the C++ goldens are committed as a zip that the tests u
     python -I scripts/golden/pack_golden.py build/golden testdata/golden/cpp-golden.zip
 
 Every file under build/golden is included except the CSV/HTML results of the scripted grids and
-the schema-replay working folders (the extracted *-tool-schemas.json files are kept). Entries are
+of the replay runs (the frozen CLI's replay-matrix.csv is kept) and the schema-replay working
+folders (the extracted *-tool-schemas.json files are kept). replay/recordings/ holds 11 C++ live
+recordings (model replies on the fictional workspace), so the secret scan matters here. Entries are
 sorted and stamped 1980-01-01, so the same goldens always give the same bytes. Run the secret scan
 (scripts/golden/scan_secrets.ps1) before committing a new zip.
 """
@@ -21,8 +23,8 @@ def wanted(rel: str) -> bool:
         return False
     if parts[0] == "schemas" and len(parts) > 2:
         return False  # schemas/<suite>/{recording,logs,results}/...
-    if parts[0] == "replay" and len(parts) > 2 and parts[2] == "results":
-        return False
+    if parts[0] == "replay" and parts[1].startswith("results"):
+        return rel == "replay/results/replay-matrix.csv"  # the frozen CLI's matrix; not its run reports
     return True
 
 
