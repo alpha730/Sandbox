@@ -159,7 +159,8 @@ public final class SimulationEngine {
             }
             final long planStart = System.nanoTime();
             final AgentAction action = run.agent.plan(schemas);
-            run.result.planTimeNs += System.nanoTime() - planStart;
+            final long measured = System.nanoTime() - planStart;
+            run.result.planTimeNs += run.agent.strategy().reportedPlanTimeNs().orElse(measured);
             executeCalls(run, action.toolCalls());
         }
     }

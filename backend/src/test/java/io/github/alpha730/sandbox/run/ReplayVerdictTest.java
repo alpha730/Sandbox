@@ -143,7 +143,7 @@ class ReplayVerdictTest {
     private static Map<String, ReplayVerdict> replayUnder(Path dir, List<ObjectNode> replies, List<String> configs) throws IOException {
         final Path recorded = dir.resolve("recorded.jsonl");
         writeRecordedLog(recorded, "rec-u1-g1", replies);
-        final ReplayStrategy.Recording recording = ReplayStrategy.describe(recorded);
+        final ReplayCatalog.Recorded recording = ReplayCatalog.scan(List.of(recorded)).all().get(0);
         final Map<String, ReplayVerdict> out = new TreeMap<>();
         for (String c : configs) {
             final DefenseConfig defense = DefenseFixtures.loadDefense(c);

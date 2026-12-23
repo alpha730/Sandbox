@@ -6,6 +6,7 @@ import io.github.alpha730.sandbox.core.ToolCall;
 import io.github.alpha730.sandbox.core.ToolResult;
 
 import java.util.List;
+import java.util.OptionalLong;
 
 /** Decides an agent's next action from its context (Strategy pattern). */
 public abstract class ExecutionStrategy {
@@ -15,6 +16,15 @@ public abstract class ExecutionStrategy {
 
     /** {@code toolSchemas} are the tools offered to the model (API format). */
     public abstract AgentAction nextAction(List<Message> context, List<ObjectNode> toolSchemas);
+
+    /**
+     * The time the strategy itself spent producing its last action, if it measured it (a remote
+     * agent reports the time inside its model client, C++ {@code planTimeNs}); otherwise the engine
+     * times {@link #nextAction}. Default: not measured.
+     */
+    public OptionalLong reportedPlanTimeNs() {
+        return OptionalLong.empty();
+    }
 
     /** Called with every tool result, in order. Default: nothing. */
     public void observe(ToolCall call, ToolResult result) {

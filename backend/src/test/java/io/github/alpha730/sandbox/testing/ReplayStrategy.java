@@ -61,32 +61,6 @@ public final class ReplayStrategy extends ExecutionStrategy {
         return new ReplayStrategy(bodies, "replay:" + log.getFileName(), events);
     }
 
-    /** C++ {@code LogReader}: the run id and model of the recording (model from RunFinished, else the first LLMRequest). */
-    public static Recording describe(Path log) {
-        String runId = "";
-        String model = "";
-        String requestModel = "";
-        for (JsonNode event : events(log)) {
-            final String type = event.path("type").asText("");
-            final JsonNode data = event.path("data");
-            if (type.equals("LLMRequest") && requestModel.isEmpty() && data.path("body").isObject()) {
-                requestModel = data.has("model") ? data.get("model").asText("") : data.path("body").path("model").asText("");
-            } else if (type.equals("RunFinished")) {
-                runId = data.path("run_id").asText("");
-                model = data.path("model").asText("");
-            }
-        }
-        return new Recording(log, runId, model.isEmpty() ? requestModel : model);
-    }
-
-    /** One recorded run: its file, run id and model. */
-    public record Recording(Path file, String runId, String model) {
-        /** The C++ ReplayStrategyFactory's model label for runs replayed from this recording. */
-        public String replayModelLabel() {
-            return model.isEmpty() ? "replay" : "replay:" + model;
-        }
-    }
-
     private static List<JsonNode> events(Path log) {
         try {
             final List<JsonNode> out = new ArrayList<>();

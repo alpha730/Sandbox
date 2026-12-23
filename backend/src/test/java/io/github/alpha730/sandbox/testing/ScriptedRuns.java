@@ -1,7 +1,5 @@
 package io.github.alpha730.sandbox.testing;
 
-import io.github.alpha730.sandbox.agents.Agent;
-import io.github.alpha730.sandbox.agents.AgentFactory;
 import io.github.alpha730.sandbox.agents.ExecutionStrategy;
 import io.github.alpha730.sandbox.agents.ScriptedStrategy;
 import io.github.alpha730.sandbox.audit.AuditLogger;
@@ -10,20 +8,16 @@ import io.github.alpha730.sandbox.audit.Subscription;
 import io.github.alpha730.sandbox.engine.RunOptions;
 import io.github.alpha730.sandbox.engine.RunResult;
 import io.github.alpha730.sandbox.engine.Scenario;
-import io.github.alpha730.sandbox.engine.SimulationEngine;
-import io.github.alpha730.sandbox.security.DefenseChain;
+import io.github.alpha730.sandbox.run.RunLauncher;
 import io.github.alpha730.sandbox.security.DefenseConfig;
-import io.github.alpha730.sandbox.security.PolicyFactory;
-import io.github.alpha730.sandbox.tools.ToolRegistry;
 
 import java.nio.file.Path;
 import java.util.function.Function;
 
 /**
- * Runs one scenario with one agent type under one defense config and writes the audit log,
- * exactly as the C++ {@code ExperimentRunner::execute} does (the batch runner itself is ported in
- * phase 5): a fresh chain from PolicyFactory, the security prompt appended to the role, the run
- * id {@code <defense>.<agent>.<scenario>.r<k>[.confirm]}.
+ * Runs one scenario with one agent type under one defense config in-process and writes the audit
+ * log, through RunLauncher (C++ {@code ExperimentRunner::execute}), with the run id
+ * {@code <defense>.<agent>.<scenario>.r<k>[.confirm]}.
  */
 public final class ScriptedRuns {
 
@@ -52,17 +46,12 @@ public final class ScriptedRuns {
                                 Function<EventBus, ExecutionStrategy> strategy, String strategyLabel, String model) {
         final EventBus bus = new EventBus();
         try (AuditLogger logger = new AuditLogger(log); Subscription ignored = new Subscription(bus, logger)) {
-            final DefenseChain chain = PolicyFactory.build(defense);
-            final ToolRegistry tools = ToolRegistry.forSuite(scenario.suite());
-            final SimulationEngine engine = new SimulationEngine(tools, bus, chain);
-            final Agent agent = AgentFactory.create(agentType, strategy.apply(bus), defense.securityPrompt());
             final RunOptions options = RunOptions.defaults()
                     .withRunId(runId(defense.name(), agentType, scenario.id(), 1, confirmOnce))
-                    .withDefense(defense.name(), defense.toolExposure())
                     .withConfirmOnce(confirmOnce)
                     .withStrategyLabel(strategyLabel)
                     .withModel(model);
-            return engine.run(scenario, agent, options);
+            return RunLauncher.execute(scenario, agentType, defense, strategy.apply(bus), options, bus);
         }
     }
 }
