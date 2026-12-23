@@ -110,9 +110,12 @@ C:\SandboxJP\
 ## Status and commands
 
 - Phase 0 approved (23 Dec 2026). Phase 1 approved (23 Dec 2026): `docs/parity/phase-1-report.md`.
-  Phase 2 approved (23 Dec 2026): `docs/parity/phase-2-report.md`. Phase 3 (Tool Gateway) built
-  and parity-checked (23 Dec 2026): `docs/parity/phase-3-report.md`. Waiting for the owner's
-  review before phase 4.
+  Phase 2 approved (23 Dec 2026): `docs/parity/phase-2-report.md`. Phase 3 approved (23 Dec
+  2026): `docs/parity/phase-3-report.md`. Phase 4 (Python agent) built, parity-checked and smoke-
+  tested live once (23 Dec 2026): `docs/parity/phase-4-report.md`. Waiting for the owner's review
+  before phase 5.
+- Python agent: `agent/README.md` (`agent/.venv`, httpx + pytest only; `python -m pytest` in
+  `agent/` needs `gradlew installDist` first).
 - Tool Gateway: `cd backend && gradlew run --args="--port 8090"` (127.0.0.1 only; token in
   `logs/.gateway-token`, passed to the agent as `SANDBOX_GATEWAY_TOKEN`; never printed).
 - Remote (owner decision, 23 Dec 2026): `origin` = `https://github.com/alpha730/Sandbox.git`.

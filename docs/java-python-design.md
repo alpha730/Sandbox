@@ -736,8 +736,8 @@ C++-written lines:
 3. Strings: UTF-8 written as is (no `\uXXXX` for non-ASCII). Escaped: `"` → `\"`, `\` → `\\`,
    `\b \f \n \r \t`, other code points below U+0020 as `\u00xx` with **lower-case** hex. `/`, DEL
    and U+2028/U+2029 are not escaped (the viewer escapes those separately, in `ViewerPage`).
-4. Integers as integers (`30`, `-1`); floats as the shortest text that reads back to the same
-   double, always with a `.` or an exponent (`0.0`, `1.0`, `0.0008`, `5.4`); exponent form, if
+4. Integers as integers (`30`, `-1`); floats as nlohmann writes them (its Grisu2 digits, usually but not
+   always the shortest text that reads back to the same double; phase 4), always with a `.` or an exponent (`0.0`, `1.0`, `0.0008`, `5.4`); exponent form, if
    ever needed, as nlohmann writes it (to be pinned by a golden test in phase 1; no exponent
    appears in a 400-log sample). Java's `Double.toString` (`1.0E-5`) and Python's `repr` differ in
    places; the writers implement the rule, they do not call those directly.
@@ -1237,6 +1237,15 @@ Phase B replay used (inputs of `ReplayParityTest`, secret-scanned).
 Done 23 Dec 2026; results and the refinements above (agent-type rule, failure-reason prefix,
 `replay.run_id`, 404 `not_found` / 405, the quiet window ignoring the gateway's own logs, `/plans`
 default `log_dir` `logs/gateway`) in `docs/parity/phase-3-report.md`.
+
+### Phase 4 as built
+
+Done 23 Dec 2026; results, the live smoke test and what was fixed on the way in
+`docs/parity/phase-4-report.md`. Refinements: §6.3 rule 4 is nlohmann's Grisu2 output, which is not
+always the shortest round-trip form (`0.19483324899999999`); both `CanonicalJson` writers port
+nlohmann's `dtoa_impl` exactly. The gateway takes several `--usage-dir` folders (the budget guard
+and quiet window count the C++ project's live runs too) and `--token-file`. The model list is
+checked once per batch and not written into a run log, as in the C++ batch runner.
 
 ### Phase 1 scope note
 

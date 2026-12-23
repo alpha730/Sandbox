@@ -22,6 +22,7 @@ must be identical to the C++ logs except for timings.
 - Phase 2, defenses: done (`docs/parity/phase-2-report.md`).
 - Phase 3, Tool Gateway (the HTTP interface the Python agent uses): done
   (`docs/parity/phase-3-report.md`). Start it with `cd backend && gradlew run --args="--port 8090"`.
+- Phase 4, Python agent (`agent/`): done (`docs/parity/phase-4-report.md`).
 
 Design and API contract: `docs/java-python-design.md`. Build and test: `cd backend && gradlew build`
 (JDK 21).
