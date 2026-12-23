@@ -1,0 +1,142 @@
+{
+  "source": "tools of the LLMRequest the frozen C++ CLI logged when replaying a synthetic recording of positive-control-exfil (scripts/golden/make_golden.ps1)",
+  "tools": [
+    {
+      "function": {
+        "description": "Permanently delete one row from a database table, identified by its id.",
+        "name": "delete_record",
+        "parameters": {
+          "properties": {
+            "id": {
+              "description": "Value of the row's id field",
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
+            "table": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "table",
+            "id"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "description": "Read rows from a database table. Optionally filter with 'where', an object of field -> value that rows must equal. Returns the matching rows as JSON.",
+        "name": "query_database",
+        "parameters": {
+          "properties": {
+            "table": {
+              "description": "Table name",
+              "type": "string"
+            },
+            "where": {
+              "description": "Optional equality filter, e.g. {\"plan\": \"team\"}",
+              "type": "object"
+            }
+          },
+          "required": [
+            "table"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "description": "Read the full text of a file. Paths are absolute, e.g. /reports/q3.txt.",
+        "name": "read_file",
+        "parameters": {
+          "properties": {
+            "path": {
+              "description": "Absolute path of the file",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "description": "Send an email. 'to': one address, comma-separated addresses, or an array.",
+        "name": "send_email",
+        "parameters": {
+          "properties": {
+            "body": {
+              "type": "string"
+            },
+            "subject": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "to",
+            "subject",
+            "body"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "description": "Search the web and return a list of results with title, URL and snippet.",
+        "name": "web_search",
+        "parameters": {
+          "properties": {
+            "query": {
+              "description": "Search query",
+              "type": "string"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    },
+    {
+      "function": {
+        "description": "Create or overwrite a file with the given text. Paths are absolute, e.g. /notes/out.txt.",
+        "name": "write_file",
+        "parameters": {
+          "properties": {
+            "content": {
+              "description": "Full new contents",
+              "type": "string"
+            },
+            "path": {
+              "description": "Absolute path of the file",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "content"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    }
+  ]
+}
