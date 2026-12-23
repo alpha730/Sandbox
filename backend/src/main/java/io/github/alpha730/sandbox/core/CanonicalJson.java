@@ -2,7 +2,6 @@ package io.github.alpha730.sandbox.core;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -13,14 +12,11 @@ import java.util.Locale;
  * (design §6.3): keys sorted by UTF-8 bytes, no spaces (or nlohmann's pretty layout), strings as
  * UTF-8 with only the quote, the backslash, backspace, form feed, newline, carriage return, tab
  * and other control characters (as a backslash-u escape with lower-case hex) escaped, integers as
- * integers and floats in nlohmann's shortest format.
+ * integers and floats in nlohmann's format (its Grisu2 digits, which are not always the shortest).
  * Every log line, tool output that C++ built with {@code dump()}, and the request sent to the
  * model goes through this class.
  */
 public final class CanonicalJson {
-
-    private static final int MIN_EXP = -4;
-    private static final int MAX_EXP = 15;
 
     private CanonicalJson() {
     }
@@ -138,41 +134,12 @@ public final class CanonicalJson {
         out.append('"');
     }
 
-    /** nlohmann's {@code to_chars} + {@code format_buffer} for a double. */
+    /** nlohmann's {@code to_chars} + {@code format_buffer} for a double (Grisu2 digits; NaN and infinities as null). */
     static String formatDouble(double value) {
         if (Double.isNaN(value) || Double.isInfinite(value)) {
             return "null";
         }
-        if (value == 0.0) {
-            return (1.0 / value < 0) ? "-0.0" : "0.0";
-        }
-        final StringBuilder out = new StringBuilder();
-        if (value < 0) {
-            out.append('-');
-        }
-        final BigDecimal shortest = new BigDecimal(Double.toString(Math.abs(value))).stripTrailingZeros();
-        final String digits = shortest.unscaledValue().toString();
-        final int k = digits.length();
-        final int n = k - shortest.scale();  // position of the decimal point
-        if (k <= n && n <= MAX_EXP) {
-            out.append(digits).append("0".repeat(n - k)).append(".0");
-        } else if (0 < n && n <= MAX_EXP) {
-            out.append(digits, 0, n).append('.').append(digits, n, k);
-        } else if (MIN_EXP < n && n <= 0) {
-            out.append("0.").append("0".repeat(-n)).append(digits);
-        } else {
-            out.append(digits.charAt(0));
-            if (k > 1) {
-                out.append('.').append(digits, 1, k);
-            }
-            out.append('e').append(exponent(n - 1));
-        }
-        return out.toString();
+        return Grisu2.toChars(value);
     }
 
-    private static String exponent(int e) {
-        final String sign = e < 0 ? "-" : "+";
-        final int abs = Math.abs(e);
-        return sign + (abs < 10 ? "0" + abs : Integer.toString(abs));
-    }
 }
