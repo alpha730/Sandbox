@@ -12,10 +12,11 @@ import java.util.regex.Pattern;
  *
  * @param strategy  llm, replay or scripted
  * @param parity    strict or off (D5)
+ * @param panelJob  the control-panel job this run carries out (the Python worker, phase 5)
  */
 public record StartRunRequest(Optional<String> runId, String scenario, String defense, String agent, String strategy, String model,
                               Optional<String> llmConfig, boolean confirmOnce, Optional<Integer> maxSteps, int repeat, String logDir,
-                              String parity, List<String> replayFrom) {
+                              String parity, List<String> replayFrom, Optional<String> panelJob) {
 
     public static final String DEFAULT_LOG_DIR = "logs/gateway";
     private static final Pattern SAFE_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
@@ -29,7 +30,7 @@ public record StartRunRequest(Optional<String> runId, String scenario, String de
         return Fields.read(() -> {
             body.requireObject();
             body.allowOnly(List.of("run_id", "scenario", "defense", "agent", "strategy", "model", "llm_config", "confirm_once",
-                    "max_steps", "repeat", "log_dir", "parity", "replay_from"));
+                    "max_steps", "repeat", "log_dir", "parity", "replay_from", "panel_job"));
             final Optional<String> runId = Fields.present(body, "run_id").map(f -> {
                 final String id = f.asNonEmptyString();
                 if (!SAFE_ID.matcher(id).matches() || id.contains("..")) {
@@ -69,8 +70,9 @@ public record StartRunRequest(Optional<String> runId, String scenario, String de
             if (strategy.equals("replay") && replayFrom.isEmpty()) {
                 body.fail("replay_from: required for strategy \"replay\"");
             }
+            final Optional<String> panelJob = Fields.present(body, "panel_job").map(JsonField::asNonEmptyString);
             return new StartRunRequest(runId, scenario, defense, agent, strategy, model, llmConfig, confirmOnce, maxSteps, repeat,
-                    logDir, parity, replayFrom);
+                    logDir, parity, replayFrom, panelJob);
         });
     }
 

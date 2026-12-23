@@ -32,6 +32,11 @@ public final class HttpServer implements AutoCloseable {
         System.getProperties().putIfAbsent("sun.net.httpserver.nodelay", "true");
     }
 
+    /** The pages' Content-Security-Policy (as the C++ HttpServer): inline script and style only, connections to this server. */
+    static final String PAGE_SECURITY = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; "
+            + "font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; "
+            + "frame-ancestors 'none'";
+
     private final com.sun.net.httpserver.HttpServer server;
     private final ExecutorService workers;
     private final int maxBodyBytes;
@@ -75,8 +80,23 @@ public final class HttpServer implements AutoCloseable {
             final Headers out = exchange.getResponseHeaders();
             out.set("Cache-Control", "no-store");
             out.set("X-Content-Type-Options", "nosniff");
+            out.set("Referrer-Policy", "no-referrer");
             if (!response.contentType().isEmpty()) {
                 out.set("Content-Type", response.contentType() + "; charset=utf-8");
+            }
+            if (response.contentType().equals("text/html")) {  // the panel and viewer pages (C++ HttpServer)
+                out.set("Content-Security-Policy", PAGE_SECURITY);
+                out.set("X-Frame-Options", "DENY");
+            }
+            if (response.stream() != null) {
+                out.set("X-Accel-Buffering", "no");
+                exchange.sendResponseHeaders(response.status(), 0);  // chunked
+                try (OutputStream os = exchange.getResponseBody()) {
+                    response.stream().write(os);
+                } catch (IOException gone) {
+                    // the page went away
+                }
+                return;
             }
             final byte[] body = response.body();
             exchange.sendResponseHeaders(response.status(), body.length == 0 ? -1 : body.length);

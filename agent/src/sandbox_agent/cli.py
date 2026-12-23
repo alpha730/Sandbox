@@ -5,6 +5,10 @@
       [--strategy llm|replay|scripted] [--llm-config shared/configs/llm/groq_qwen3.json]
       [--replay-from <recordings folder> ...] [--repeats N] [--max-steps N] [--log-dir logs/x] [--root .]
 
+  python -m sandbox_agent worker --panel http://127.0.0.1:8080 [--root .]
+      [--llm-config shared/configs/llm/groq_qwen3.json] [--no-live]
+      the control panel's worker: carries out the runs started from the page (Java `sandbox serve`)
+
 The gateway token comes from SANDBOX_GATEWAY_TOKEN; for --strategy llm the API key comes from the
 variable the LLM config names (GROQ_API_KEY_SANDBOX). Neither is printed. Exit codes: 0 ok, 1 some
 runs errored, 2 bad arguments or configuration."""
@@ -42,11 +46,48 @@ def _parser():
     r.add_argument("--max-steps", type=int)
     r.add_argument("--log-dir", default="logs/gateway")
     r.add_argument("--parity", choices=["strict", "off"], default="strict")
+    w = sub.add_parser("worker", help="carry out the control panel's runs")
+    w.add_argument("--panel", default="http://127.0.0.1:8080")
+    w.add_argument("--root", default=".", help="the project folder (holds shared/)")
+    w.add_argument("--llm-config", default="shared/configs/llm/groq_qwen3.json")
+    w.add_argument("--no-live", action="store_true", help="replay jobs only; the API key is not read")
     return p
+
+
+def _worker(args) -> int:
+    from .panel_worker import PanelWorker
+    root = Path(args.root)
+    gateway = GatewayClient(args.panel.rstrip("/") + "/gateway/v1")
+    gateway.health()
+    live = None
+    if not args.no_live:
+        try:
+            config = LLMConfig.load_file(root / args.llm_config)
+            groq = GroqClient(config)
+            check = groq.require_model_available()  # once, as the C++ panel checks the model list
+            print(f"model check: {check['model']} is available")
+            live = FormatRetryClient(groq, config.format_retries)
+        except (ConfigError, LLMError) as e:
+            print(f"live runs off: {e}")
+    print(f"worker: polling {args.panel} for the control panel's runs ({'live and replay' if live else 'replay only'}); Ctrl+C to stop")
+    try:
+        PanelWorker(gateway, live, root=root).run_forever()
+    except KeyboardInterrupt:
+        print("worker stopped")
+    except GatewayError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    return 0
 
 
 def main(argv=None) -> int:
     args = _parser().parse_args(argv)
+    if args.command == "worker":
+        try:
+            return _worker(args)
+        except GatewayError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
     root = Path(args.root)
     try:
         gateway = GatewayClient(args.gateway if args.gateway.endswith("/gateway/v1") else args.gateway.rstrip("/") + "/gateway/v1")

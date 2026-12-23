@@ -9,9 +9,9 @@ import java.nio.file.Path;
 
 /**
  * The experiment command line, matching C++ {@code sandbox_cli} (run, list-scenarios, report,
- * demo; same flags, outputs and exit codes: 0 ok, 1 some runs errored, 2 bad arguments or
+ * demo, viewer, serve; same flags, outputs and exit codes: 0 ok, 1 some runs errored, 2 bad arguments or
  * configuration). Defaults follow this project's layout: scenarios in shared/scenarios, configs
- * in shared/configs. The viewer and the live panel are not part of this CLI yet.
+ * in shared/configs.
  */
 public final class SandboxCli {
 
@@ -42,6 +42,8 @@ public final class SandboxCli {
                 case "list-scenarios" -> ListScenariosCommand.execute(args, out);
                 case "report" -> ReportCommand.execute(args, out);
                 case "demo" -> DemoCommand.execute(args, out);
+                case "viewer" -> ViewerCliCommand.execute(args, out);
+                case "serve" -> ServeCommand.execute(args, out);
                 default -> throw new UsageError("unknown command '" + args.command + "'");
             };
         } catch (UsageError e) {
@@ -86,6 +88,14 @@ public final class SandboxCli {
                 + "  report --compare <a.jsonl> <b.jsonl> [--out compare.html]\n"
                 + "  report --results <metrics.csv> [--out results.html]\n"
                 + "  demo --log <log.jsonl> [--config <defense.json>] [--configs shared/configs] [--scenarios shared/scenarios]\n"
-                + "      [--out demo]\n");
+                + "      [--out demo]\n"
+                + "  viewer --log <log.jsonl>... [--title <log>=<text>] [--story <log>=<text>] [--pair <logA>,<logB>]\n"
+                + "      [--metrics <metrics.csv>] [--replay-matrix <replay-matrix.csv>] [--scenarios shared/scenarios]\n"
+                + "      [--template <viewer.html>] [--out results/viewer/index.html]\n"
+                + "  viewer --preset showcase [--root <C++ project>] [--out results/viewer/index.html]\n"
+                + "  serve [--port 8080] [--llm-config shared/configs/llm/groq_qwen3.json | --no-live] [--usage-dir logs]...\n"
+                + "      [--extra-usage-dir <dir>]... [--no-extra-usage-dir] [--log-dir logs/ui] [--scenarios shared/scenarios/workspace]\n"
+                + "      [--configs shared/configs] [--replay <log folder>...] [--token-file logs/.gateway-token] [--step-delay-ms 1200]\n"
+                + "      live control panel on http://127.0.0.1:<port>/; live and replay runs need the Python worker\n");
     }
 }

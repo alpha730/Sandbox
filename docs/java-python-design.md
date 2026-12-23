@@ -1258,7 +1258,12 @@ Python agent in the owner's terminal (owner decision 6 applied to batches). CLI 
 `shared/scenarios` and `shared/configs`. Number formatting follows the C runtime (exact value,
 half-to-even), and HTML truncation counts UTF-8 bytes as C++ does. The gateway's extra usage
 folders are a setting (`--extra-usage-dir`, default `C:\Sandbox\logs`, skipped if missing;
-`--no-extra-usage-dir`). The viewer exporter and the panel are still to do.
+`--no-extra-usage-dir`). Second part: the viewer exporter (byte-identical pages) and the live
+panel: `serve` puts the unchanged live.html with the C++ `/api/*` routes and the gateway on one
+127.0.0.1 server; scripted runs run in Java; live and replay runs are queued as jobs that the
+Python worker (the owner's terminal) long-polls with the session token (`GET /panel/next`) and
+starts through `POST /runs` with `panel_job` (owner decision 6). Remote layout changed: the port
+is `main`, the C++ project the tag `cpp-final`.
 
 ### Phase 1 scope note
 

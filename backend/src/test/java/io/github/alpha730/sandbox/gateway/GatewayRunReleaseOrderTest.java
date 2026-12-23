@@ -35,7 +35,7 @@ class GatewayRunReleaseOrderTest {
                 obj("scenario", scenario.id(), "defense", "none", "agent", "workspace", "strategy", "scripted"), ""));
         final Path log = dir.resolve("run.jsonl");
         final GatewayRun run = new GatewayRun(request, "release-order", scenario, none, log, "run.jsonl", Duration.ofMinutes(1),
-                Optional.empty(), "");
+                Optional.empty(), "", null);
         final AtomicBoolean released = new AtomicBoolean();
         final Thread engine = new Thread(() -> run.runEngine(() -> {
             try {

@@ -54,6 +54,15 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+// The viewer template and the live panel page, unchanged copies of the C++ project's frontend/
+// (design §8.10, §8.12): served from the jar, so the CLI works from anywhere.
+tasks.processResources {
+    from(rootDir.parentFile.resolve("frontend")) {
+        include("viewer.html", "live.html")
+        into("frontend")
+    }
+}
+
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
     // All lint warnings are errors, except "try": a Subscription held only for its scope

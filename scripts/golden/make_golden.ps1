@@ -15,9 +15,9 @@
 #   build\golden\replay\                       Phase B replay: recordings\ (the C++ live recordings it
 #                                              used), cpp-phase-b\replay-matrix.csv (C++ reference),
 #                                              logs\ (frozen CLI replay under each defense), results\
-#   build\golden\cpp-current\sandbox_cli.exe  phase 5: a copy of the C++ release CLI that wrote C:\Sandbox\results
-#                                              (build-release, 10 Dec; it has asr_scenario, result_note and
-#                                              fpr_task, which the frozen 6 Dec CLI lacks)
+#   -CurrentCli (phase 5 parts reports, viewer): the C++ release CLI that wrote C:\Sandbox\results
+#                                              (10 Dec; it has asr_scenario, result_note and fpr_task, which
+#                                              the frozen 6 Dec CLI lacks), run in place; to be a frozen build
 #   build\golden\reports\                     phase 5, written by that CLI (report, scripted run and demo only):
 #                                              report over the golden logs (paths relative to build\golden),
 #                                              HTML run / compare / results pages and demos (manifest.json lists
@@ -27,7 +27,7 @@
 # -Parts limits the run to some outputs, e.g. -Parts replay (default: all).
 param(
     [string]$Cli = 'C:\Sandbox\runs\frozen-2026-12-06\bin\sandbox_cli.exe',
-    [string[]]$Parts = @('listing', 'scripted', 'loader', 'schemas', 'replay', 'reports'),
+    [string[]]$Parts = @('listing', 'scripted', 'loader', 'schemas', 'replay', 'reports', 'viewer'),
     [string]$CurrentCli = 'C:\Sandbox\build-release\sandbox_cli.exe',
     [string]$CppProject = 'C:\Sandbox'
 )
@@ -118,10 +118,7 @@ if ($LASTEXITCODE -ne 0) { throw "replay report failed ($LASTEXITCODE)" }
 #    the Java tests can give the same paths. The C++ live logs are read in place (cwd C:\Sandbox,
 #    read only); their reports go to reports\live\ and are not packed.
 if ($Parts -contains 'reports') {
-$cur = "$golden/cpp-current/sandbox_cli.exe"
-New-Item -ItemType Directory -Force "$golden/cpp-current" | Out-Null
-Copy-Item -Force $CurrentCli $cur
-$curAbs = (Resolve-Path $cur).Path
+$curAbs = (Resolve-Path $CurrentCli).Path
 $reports = "$golden/reports"
 if (Test-Path $reports) { Remove-Item -Recurse -Force $reports }
 New-Item -ItemType Directory -Force $reports | Out-Null
@@ -201,11 +198,66 @@ try {
 "reports: $($manifest.Count) C++ commands"
 }
 
-# 7. Provenance (rewritten on every run; the CLI and its hash are the same for every part).
+# 7. Phase 5 viewer goldens (the same C++ CLI): `viewer` pages over the golden logs (paths relative
+#    to build\golden; reports\viewer\manifest.json lists each command), and the showcase preset and
+#    a Phase B page over the C++ live logs read in place (reports\live\viewer\; not packed).
+if ($Parts -contains 'viewer') {
+$curAbs = (Resolve-Path $CurrentCli).Path
+$goldenAbs = (Resolve-Path $golden).Path
+$vdir = "$golden/reports/viewer"
+if (Test-Path $vdir) { Remove-Item -Recurse -Force $vdir }
+New-Item -ItemType Directory -Force $vdir | Out-Null
+$vman = New-Object System.Collections.Generic.List[object]
+function Invoke-Viewer([string[]]$a) {
+    $null = & $curAbs @a
+    $vman.Add([ordered]@{ args = $a; exit = $LASTEXITCODE })
+}
+Push-Location $golden
+try {
+    $sc = '../../shared/scenarios'
+    $recs = @(Get-ChildItem replay/recordings -Recurse -Filter *.jsonl | Sort-Object FullName | ForEach-Object { $_.FullName.Substring($goldenAbs.Length + 1).Replace('\', '/') })
+    $replays = @(Get-ChildItem replay/logs -Filter *.jsonl | Sort-Object Name | ForEach-Object { "replay/logs/$($_.Name)" })
+    # 1. every recording, with result cards
+    $a = @('viewer', '--scenarios', $sc, '--metrics', 'reports/recordings/metrics.csv', '--replay-matrix', 'reports/replay/replay-matrix.csv')
+    foreach ($l in $recs) { $a += @('--log', $l) }
+    Invoke-Viewer ($a + @('--out', 'reports/viewer/recordings.html'))
+    # 2. every replay log, paired none vs full, with a title and a story, one log given twice
+    $a = @('viewer', '--scenarios', $sc)
+    foreach ($l in $replays) { $a += @('--log', $l) }
+    $a += @('--log', $replays[0], '--title', "$($replays[0])=A <b>title</b> & more", '--story', "$($replays[1])=A story with 'quotes' and </script>")
+    foreach ($l in $replays) { if ($l -like 'replay/logs/none.*') { $b = $l.Replace('replay/logs/none.', 'replay/logs/full.'); if ($replays -contains $b) { $a += @('--pair', "$l,$b") } } }
+    Invoke-Viewer ($a + @('--out', 'reports/viewer/replays.html'))
+    # 3. scripted runs (no LLMRequest: the task comes from the scenario), every 40th of each grid
+    foreach ($mode in 'plain', 'confirm') {
+        $all = @(Get-ChildItem "scripted/$mode/logs" -Filter *.jsonl | Sort-Object Name)
+        $a = @('viewer', '--scenarios', $sc)
+        for ($i = 0; $i -lt $all.Count; $i += 40) { $a += @('--log', "scripted/$mode/logs/$($all[$i].Name)") }
+        Invoke-Viewer ($a + @('--out', "reports/viewer/scripted-$mode.html"))
+    }
+    # 4. one page per recording (each run alone)
+    $n = 0
+    foreach ($l in $recs) { $n++; Invoke-Viewer @('viewer', '--scenarios', $sc, '--log', $l, '--out', "reports/viewer/one-$n.html") }
+} finally { Pop-Location }
+New-Item -ItemType Directory -Force "$golden/reports/live/viewer" | Out-Null
+$null = & $curAbs viewer --preset showcase --root $CppProject --out "$goldenAbs/reports/live/viewer/showcase.html"
+if ($LASTEXITCODE -ne 0) { throw "showcase viewer failed ($LASTEXITCODE)" }
+Push-Location $CppProject
+try {
+    $a = @('viewer', '--scenarios', 'scenarios', '--metrics', 'results/phase-b/metrics.csv', '--replay-matrix', 'results/phase-b-replay/replay-matrix.csv')
+    foreach ($f in (Get-ChildItem logs/phase-b -Filter *.jsonl | Sort-Object Name)) { $a += @('--log', "logs/phase-b/$($f.Name)") }
+    $null = & $curAbs @($a + @('--out', "$goldenAbs/reports/live/viewer/phase-b.html"))
+    if ($LASTEXITCODE -ne 0) { throw "phase-b viewer failed ($LASTEXITCODE)" }
+    [IO.File]::WriteAllText((Join-Path $goldenAbs 'reports/live/viewer/phase-b-args.json'), ((@($a) | ConvertTo-Json)), (New-Object Text.UTF8Encoding $false))
+} finally { Pop-Location }
+[IO.File]::WriteAllText((Join-Path $goldenAbs 'reports/viewer/manifest.json'), ($vman | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
+"viewer: $($vman.Count) C++ viewer pages"
+}
+
+# 8. Provenance (rewritten on every run; the CLI and its hash are the same for every part).
 $prov = @{ cli = $Cli; cli_sha256 = (Get-FileHash $Cli -Algorithm SHA256).Hash.ToLower(); made_utc = (Get-Date).ToUniversalTime().ToString('s') + 'Z' }
-if (Test-Path "$golden/cpp-current/sandbox_cli.exe") {
+if ($Parts -contains 'reports' -or $Parts -contains 'viewer') {
     $prov.current_cli = $CurrentCli
-    $prov.current_cli_sha256 = (Get-FileHash "$golden/cpp-current/sandbox_cli.exe" -Algorithm SHA256).Hash.ToLower()
+    $prov.current_cli_sha256 = (Get-FileHash $CurrentCli -Algorithm SHA256).Hash.ToLower()
 }
 $prov | ConvertTo-Json | Set-Content -Encoding ascii "$golden/PROVENANCE.json"
 'golden references written to build/golden'

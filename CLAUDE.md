@@ -112,10 +112,12 @@ C:\SandboxJP\
 - Phase 0 approved (23 Dec 2026). Phase 1 approved (23 Dec 2026): `docs/parity/phase-1-report.md`.
   Phase 2 approved (23 Dec 2026): `docs/parity/phase-2-report.md`. Phase 3 approved (23 Dec
   2026): `docs/parity/phase-3-report.md`. Phase 4 approved (23 Dec 2026):
-  `docs/parity/phase-4-report.md`. Phase 5 (runner, metrics, CSV/HTML reports, CLI run /
-  list-scenarios / report / demo) built and parity-checked (23 Dec 2026):
-  `docs/parity/phase-5-report.md`; the viewer and the live panel remain. Waiting for the owner's
-  review.
+  `docs/parity/phase-4-report.md`. Phase 5 (runner, metrics, CSV/HTML reports, viewer, live
+  panel; CLI run / list-scenarios / report / demo / viewer / serve) built and parity-checked
+  (23 Dec 2026): `docs/parity/phase-5-report.md`. Waiting for the owner's review.
+- Live control panel: `sandbox serve` (Java, 127.0.0.1) + `python -m sandbox_agent worker` in the
+  owner's own terminal (README, "Live control panel"); live and replay runs are queued in Java and
+  carried out by the worker, so the API key never reaches Java or the page.
 - Experiment CLI: `cd backend && gradlew installDist`, then `backend/build/install/sandbox-backend/bin/sandbox`
   (`run --strategy scripted|replay`, `list-scenarios`, `report`, `demo`; run from the project folder).
   Replay and demo start the Python agent with no API-key variable in its environment; live runs

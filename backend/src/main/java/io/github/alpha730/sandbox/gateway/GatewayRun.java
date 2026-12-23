@@ -8,6 +8,8 @@ import io.github.alpha730.sandbox.agents.AgentAction;
 import io.github.alpha730.sandbox.agents.AgentFactory;
 import io.github.alpha730.sandbox.agents.AgentLink;
 import io.github.alpha730.sandbox.agents.RemoteStrategy;
+import io.github.alpha730.sandbox.serve.ControlledStrategy;
+import io.github.alpha730.sandbox.agents.ExecutionStrategy;
 import io.github.alpha730.sandbox.audit.AuditLogger;
 import io.github.alpha730.sandbox.audit.Event;
 import io.github.alpha730.sandbox.audit.EventBus;
@@ -75,6 +77,7 @@ public final class GatewayRun implements AgentLink, EventListener {
     private final String replayLogName;
     private final RunOptions options;
     private final EventBus bus = new EventBus();
+    private final PanelAttachment panel;  // null unless the run carries out a control-panel job
     private final Agent agent;
     private final String started = TimeUtil.nowIso8601Utc();
 
@@ -95,7 +98,7 @@ public final class GatewayRun implements AgentLink, EventListener {
     private String finished;
 
     GatewayRun(StartRunRequest request, String runId, Scenario scenario, DefenseConfig defense, Path log, String logName,
-               Duration agentTimeout, Optional<ReplayCatalog.Recorded> replay, String replayLogName) {
+               Duration agentTimeout, Optional<ReplayCatalog.Recorded> replay, String replayLogName, PanelAttachment panel) {
         this.request = request;
         this.runId = runId;
         this.scenario = scenario;
@@ -107,7 +110,10 @@ public final class GatewayRun implements AgentLink, EventListener {
         this.replay = replay;
         this.replayLogName = replayLogName;
         final String strategyName = request.strategy().equals("scripted") ? "scripted" : "llm";
-        this.agent = AgentFactory.create(request.agent(), new RemoteStrategy(strategyName, this), defense.securityPrompt());
+        this.panel = panel;
+        final ExecutionStrategy remote = new RemoteStrategy(strategyName, this);
+        this.agent = AgentFactory.create(request.agent(),
+                panel == null ? remote : new ControlledStrategy(remote, panel.signals(), panel.stepDelay()), defense.securityPrompt());
         final String model = switch (request.strategy()) {
             case "llm" -> request.model();
             case "replay" -> replay.orElseThrow().replayModelLabel();
@@ -125,6 +131,16 @@ public final class GatewayRun implements AgentLink, EventListener {
         return log;
     }
 
+    /** The engine's result once the run has finished (null if it ended with an internal error). */
+    public synchronized RunResult result() {
+        return result;
+    }
+
+    /** The internal error that ended the run, if any. */
+    public synchronized RuntimeException internalFailure() {
+        return internal;
+    }
+
     // ---------------------------------------------------------------- engine thread
 
     /**
@@ -136,13 +152,18 @@ public final class GatewayRun implements AgentLink, EventListener {
     void runEngine(Runnable release) {
         RunResult r = null;
         RuntimeException failure = null;
+        final List<Subscription> extra = new ArrayList<>();
         try (AuditLogger logger = new AuditLogger(log);
              Subscription toLog = new Subscription(bus, logger);
              Subscription toRun = new Subscription(bus, this)) {
+            if (panel != null) {
+                panel.listeners().forEach(l -> extra.add(new Subscription(bus, l)));
+            }
             r = RunLauncher.execute(scenario, agent, defense, options, bus);
         } catch (RuntimeException e) {
             failure = e;
         } finally {
+            extra.forEach(Subscription::close);
             try {
                 release.run();
             } finally {
@@ -152,6 +173,9 @@ public final class GatewayRun implements AgentLink, EventListener {
                     phase = Phase.FINISHED;
                     finished = TimeUtil.nowIso8601Utc();
                     notifyAll();
+                }
+                if (panel != null) {
+                    panel.onFinished().accept(this);
                 }
             }
         }

@@ -75,5 +75,10 @@ class GatewayClient:
     def post_event(self, run_id: str, event_type: str, data: dict) -> None:
         self._send("POST", f"/runs/{run_id}/events", {"type": event_type, "data": data}, expect=(204,))
 
+    def panel_next(self, wait_s: int, live: bool, model: str) -> dict:
+        """The control panel's next job ({"id", "mode", "start"}) or None, waiting up to wait_s on the server."""
+        query = urllib.parse.urlencode({"wait_s": wait_s, "live": "1" if live else "0", "model": model})
+        return self._send("GET", "/panel/next?" + query).get("job")
+
     def budget(self, llm_config: str) -> dict:
         return self._send("GET", "/budget?llm_config=" + urllib.parse.quote(llm_config, safe="/"))

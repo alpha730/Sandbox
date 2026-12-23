@@ -3,8 +3,8 @@
 Date: 23 Dec 2026. Scope (owner's request): the experiment runner (plans, resumable runs,
 budget-aware waiting), metrics with Wilson intervals, runs.csv / metrics.csv, the HTML reports,
 and the CLI commands of `sandbox_cli` (run, list-scenarios, report, demo). No live API calls.
-The viewer exporter and the live panel (also listed under phase 5 in the plan) were not in this
-request and are not built yet.
+Second part (owner's follow-up): the viewer exporter (`viewer`) and the live control panel
+(`serve` with the Python worker); see "Viewer and live control panel" below.
 
 ## Result
 
@@ -26,7 +26,11 @@ is not the reference here. The references come from the C++ release CLI that wro
 `C:\Sandbox\results` (`C:\Sandbox\build-release\sandbox_cli.exe`, 10 Dec 2026, SHA-256
 `fa96106678b633050f95356f12438f1931537376d9567006c8aeb6e73fa643fc`). It is copied to
 `build/golden/cpp-current/` and run by `scripts/golden/make_golden.ps1 -Parts reports` for
-`report`, scripted `run` and `demo` only. Run today over the live logs, it reproduces the 11 files
+`report`, scripted `run` and `demo` only. **Pending (owner, 23 Dec 2026): the reference must be a frozen build in
+`C:\Sandbox\runs\`. No such folder for the 10 Dec release exists yet (only `frozen-2026-11-28`,
+`-12-04` and `-12-06`), so `build/golden/cpp-current/` is kept until it does. Then
+`make_golden.ps1 -CurrentCli <frozen>\bin\sandbox_cli.exe` regenerates the goldens, the checks
+are rerun, and its MANIFEST hash is recorded here.** Run today over the live logs, it reproduces the 11 files
 in `C:\Sandbox\results` byte for byte, so the Java outputs equal both. The goldens zip now also
 holds the C++ reports over the golden logs, the HTML pages, the demos and the grid's metrics.csv
 (10.2 MB, was 9.0). The reports over the live logs are not in the zip. A secret scan of
@@ -102,6 +106,49 @@ wait until the next UTC day. The `test_reports` cases are covered byte for byte 
 `ExperimentRunnerTest`, `SandboxCliTest`, `UsageDirsTest`, `ReportParityTest`,
 `GridMetricsParityTest`, and `agent/tests/test_cli.py`.
 
-## Not in this phase
+## Viewer and live control panel (second part)
 
-The viewer exporter (`viewer` command) and the live control panel (`serve`) on the new backend.
+| Done when | Test | Result |
+|---|---|---|
+| Viewer output matches C++ | `ViewerParityTest`: the 15 `viewer` pages the C++ CLI wrote over the golden logs (every recording with result cards, every replay with `--pair`, `--title` and `--story` (with HTML and `</script>` in the text), scripted runs whose task comes from the scenario, a log given twice, one page per recording) redone by the Java `ViewerCommand` | **15/15 byte-identical** |
+| | the showcase preset (`viewer --preset showcase --root C:\Sandbox`) and a 70-run Phase B page with cards, over the C++ live logs read in place (local only) | **byte-identical** |
+| Panel end to end with the fake LLM, including refusals | `agent/tests/test_panel.py`: the real `sandbox serve` process and the Python `PanelWorker` with a fake live model that follows each scenario's script and posts LLMRequest / LLMResponse as a real client does | 8 tests pass: a **live run** goes queue → worker → timeline events (run header, the task, model and tool steps, statuses) → outcome → `end: finished`, with a log of strategy `llm`, strict parity on, no token in it; a **replay** through the worker is cut at its first block; a scripted run; **Stop**; refusals: **busy** (a second panel run, and a gateway batch run, while one is active), **bad or missing token** (401), a page **Origin on the gateway** (403), **wrong Host** (403), **wrong Origin** on a POST (403), a non-JSON body (400), the **budget guard** and the **quiet window** (409), live and replay **without a worker** (409) |
+| | `PanelApiTest` (Java, no sockets): the same checks, SSE frames, Last-Event-ID resume, the viewer page of a finished run | 4 tests pass |
+| No live API calls | — | none: the panel tests' worker uses the fake model; the serve process runs with every API-key variable removed |
+
+**How it works.** `sandbox serve` puts the panel (the unchanged `frontend/live.html` and the C++
+`/api/*` routes) and the Tool Gateway (`/gateway/v1/*`) on one 127.0.0.1 server. Each half keeps
+its own checks:
+- **Panel:** Host (127.0.0.1 or localhost), and Origin plus a JSON body on POST. The page never
+  sees the token.
+- **Gateway:** Host, no Origin, and the per-session token.
+
+Scripted runs run in Java, as in C++. A live or replay run is checked first, then queued as a
+job:
+- **Checks before queueing:** one run at a time (one slot shared with gateway batch runs), a
+  connected worker, a recording to replay, and for live runs the budget guard and the 2-minute
+  quiet window.
+- **Taking the job:** the Python worker, started by the owner in their own terminal, long-polls
+  `GET /gateway/v1/panel/next` with the token and starts the run through `POST /runs` with
+  `panel_job`. Java checks that the start request matches the job.
+- **Showing it:** the gateway run's events feed the same SSE stream as a scripted run. The
+  page's step delay and Stop act through `ControlledStrategy`.
+
+So the API key stays in the worker. `/api/status` reports live mode as on only while a worker that
+holds the key, and uses the panel's model, is connected.
+
+**Built:** `run/viewer/` (`ViewerStep`, `UserStep`, `ModelStep`, `ToolStep`, `FilterStep`,
+`ViewerRun`, `ViewerInjection`, `ViewerOutcome`, `ViewerRunBuilder`, `ViewerExporter`,
+`ViewerDocument`, `ResultCards`, `ShowcasePreset`, `ViewerPage`, `ViewerCommand`).
+`serve/`: `PanelApiRouter`, `PanelController`, `PanelRunRequest`, `PanelError`, `RunHistory`,
+`RunChannel`, `SseEventStream`, `ServeCatalog`, `RunSignals`, `ControlledStrategy`, `ServeRouter`;
+`HttpServer` streams SSE and sets the page headers (CSP, X-Frame-Options, Referrer-Policy).
+`gateway/`: `PanelBridge` and `PanelAttachment`, plus `GatewayRun` and `GatewayRouter` hooks.
+`cli/`: `ViewerCliCommand`, `ServeCommand`. Python: `panel_worker.PanelWorker`, `cli worker`,
+`GatewayClient.panel_next`. Gradle copies `frontend/viewer.html` and `live.html` into the jar.
+README: "Live control panel" (starting the panel and the worker).
+
+**Differences from C++.**
+- **Who runs live and replay:** a worker process (owner decision 6), not the panel itself.
+- **New `/api/status` field:** `worker` tells the page whether a worker is connected.
+- **Replay needs the worker** (D6).

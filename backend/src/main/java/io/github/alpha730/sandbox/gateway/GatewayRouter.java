@@ -58,6 +58,7 @@ public final class GatewayRouter implements ApiHandler {
     private final Map<String, GatewayRun> runs = new ConcurrentHashMap<>();
     private final Map<Path, BudgetMonitor> monitors = new HashMap<>();
     private final RecentApiActivity activity;
+    private volatile PanelBridge panel;  // the control panel's job queue, when served with it
 
     public GatewayRouter(GatewayConfig config, GatewayToken token, RunController controller) {
         this.config = config;
@@ -65,6 +66,15 @@ public final class GatewayRouter implements ApiHandler {
         this.catalog = new GatewayCatalog(config.shared());
         this.controller = controller;
         this.activity = new RecentApiActivity(config.usageDirs(), config.quietWindow(), config.clock());
+    }
+
+    /** Serves the control panel's job queue too (the {@code serve} command). */
+    public void attachPanel(PanelBridge bridge) {
+        panel = bridge;
+    }
+
+    public GatewayConfig config() {
+        return config;
     }
 
     @Override
@@ -104,6 +114,10 @@ public final class GatewayRouter implements ApiHandler {
         if (parts.equals(List.of("runs"))) {
             requireMethod(method, "POST");
             return ApiResponse.json(201, start(body(request)));
+        }
+        if (parts.equals(List.of("panel", "next"))) {
+            requireMethod(method, "GET");
+            return panelNext(request);
         }
         if (parts.size() >= 2 && parts.get(0).equals("runs") && parts.size() <= 3) {
             final GatewayRun run = run(parts.get(1));
@@ -266,7 +280,40 @@ public final class GatewayRouter implements ApiHandler {
         return monitor.snapshot(ownLogs());
     }
 
-    private LLMConfig loadLlmConfig(String file) {
+    /** The budget guard and the quiet window for a live run (also asked by the panel before it queues one). */
+    public Optional<LiveRunGuard.Refusal> liveRefusal(LLMConfig llm, RunSpec spec, Scenario scenario, DefenseConfig defense,
+                                                     Optional<Integer> maxSteps) {
+        final LiveRunGuard guard = new LiveRunGuard(new TokenBudgetGate(llm, config.usageDirs(), maxSteps.orElse(0)),
+                () -> activity.newestRequest(ownLogs()), config.clock(), config.quietWindow());
+        return guard.refusal(spec, scenario, defense);
+    }
+
+    /** {@code GET /panel/next?wait_s=20&live=1&model=...}: the worker's long poll for the panel's next job. */
+    private ApiResponse panelNext(ApiRequest request) {
+        final PanelBridge bridge = panel;
+        if (bridge == null) {
+            throw new GatewayError(404, "not_found", "this gateway serves no control panel");
+        }
+        long wait = 20;
+        try {
+            wait = Math.max(0, Math.min(60, Long.parseLong(request.query().getOrDefault("wait_s", "20"))));
+        } catch (NumberFormatException e) {
+            throw GatewayError.badRequest("wait_s: must be a whole number of seconds");
+        }
+        final PanelBridge.WorkerInfo worker = new PanelBridge.WorkerInfo(request.query().getOrDefault("live", "0").equals("1"),
+                request.query().getOrDefault("model", ""));
+        final ObjectNode out = io.github.alpha730.sandbox.core.Json.object();
+        final Optional<JsonNode> job = bridge.nextJob(java.time.Duration.ofSeconds(wait), worker);
+        if (job.isPresent()) {
+            out.set("job", job.get());
+        } else {
+            out.putNull("job");
+        }
+        return ApiResponse.json(200, out);
+    }
+
+    /** Loads an LLM config inside the project folder (400 if missing or invalid). */
+    public LLMConfig loadLlmConfig(String file) {
         final Path p = GatewayPaths.inside(config.root(), "llm_config", file);
         if (!Files.isRegularFile(p)) {
             throw GatewayError.badRequest("llm_config: no file " + file);
@@ -287,6 +334,23 @@ public final class GatewayRouter implements ApiHandler {
     /** {@code POST /runs}: checks in the design §4.5 order, then starts the engine thread and waits for step 1. */
     private ObjectNode start(JsonNode body) {
         final StartRunRequest req = StartRunRequest.parse(new JsonField(body, ""));
+        if (req.panelJob().isEmpty()) {
+            return start(req, null);
+        }
+        final PanelBridge bridge = panel;
+        if (bridge == null) {
+            throw GatewayError.badRequest("panel_job: this gateway serves no control panel");
+        }
+        try {
+            final String runId = req.runId().orElseThrow(() -> GatewayError.badRequest("run_id: required with panel_job"));
+            return start(req, bridge.claim(req.panelJob().get(), req, runId));
+        } catch (GatewayError e) {
+            bridge.startFailed(req.panelJob().get(), e);
+            throw e;
+        }
+    }
+
+    private ObjectNode start(StartRunRequest req, PanelAttachment attachment) {
         final Scenario scenario = catalog.scenario(req.scenario());
         final DefenseConfig defense = catalog.defense(req.defense());
         GatewayCatalog.checkAgent(req.agent(), scenario);
@@ -298,13 +362,15 @@ public final class GatewayRouter implements ApiHandler {
                         + " ('" + llm.get().model + "'); the model always comes from the LLM config");
             }
         }
-        final Optional<ReplayCatalog.Recorded> replay = req.strategy().equals("replay") ? Optional.of(chooseRecording(req, scenario, defense))
-                : Optional.empty();
+        final Optional<ReplayCatalog.Recorded> replay = !req.strategy().equals("replay") ? Optional.empty()
+                : attachment != null && attachment.recording().isPresent() ? attachment.recording()  // the panel's choice
+                : Optional.of(chooseRecording(req, scenario, defense));
         final String runId = req.runId().orElse(RunSpec.runId(defense.name(), req.agent(), scenario.id(), req.repeat(), req.confirmOnce()));
         final Path logDir = GatewayPaths.inside(config.root(), "log_dir", req.logDir());
         final Path log = logDir.resolve(runId + ".jsonl");
 
-        if (!controller.tryAcquire(runId)) {
+        final boolean reserved = attachment != null && controller.active().map(runId::equals).orElse(false);  // the panel holds the slot
+        if (!reserved && !controller.tryAcquire(runId)) {
             throw new GatewayError(409, "busy", "a run is already active: " + controller.active().orElse(""), BUSY_RETRY_S);
         }
         boolean started = false;
@@ -315,16 +381,14 @@ public final class GatewayRouter implements ApiHandler {
             }
             if (llm.isPresent()) {
                 final RunSpec spec = RunSpec.make(scenario.id(), defense.name(), req.agent(), req.repeat(), req.confirmOnce(), logDir);
-                final LiveRunGuard guard = new LiveRunGuard(new TokenBudgetGate(llm.get(), config.usageDirs(), req.maxSteps().orElse(0)),
-                        () -> activity.newestRequest(ownLogs()), config.clock(), config.quietWindow());
-                final Optional<LiveRunGuard.Refusal> refusal = guard.refusal(spec, scenario, defense);
+                final Optional<LiveRunGuard.Refusal> refusal = liveRefusal(llm.get(), spec, scenario, defense, req.maxSteps());
                 if (refusal.isPresent()) {
                     throw new GatewayError(409, refusal.get().code(), refusal.get().message(), refusal.get().retryAfterS());
                 }
             }
             RunLogs.moveAside(log);
             final GatewayRun run = new GatewayRun(req, runId, scenario, defense, log, GatewayPaths.display(config.root(), log),
-                    config.agentTimeout(), replay, replay.map(r -> GatewayPaths.display(config.root(), r.file())).orElse(""));
+                    config.agentTimeout(), replay, replay.map(r -> GatewayPaths.display(config.root(), r.file())).orElse(""), attachment);
             runs.put(runId, run);
             final Thread engine = new Thread(() -> run.runEngine(() -> controller.release(runId)), "gateway-run-" + runId);
             engine.setDaemon(true);
