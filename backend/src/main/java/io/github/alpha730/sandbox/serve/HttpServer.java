@@ -25,6 +25,13 @@ import java.util.concurrent.Executors;
  */
 public final class HttpServer implements AutoCloseable {
 
+    static {
+        // The JDK server sets no TCP_NODELAY unless asked; every gateway step is a small
+        // request/response pair that would otherwise wait for delayed ACKs (about 40 ms on Linux).
+        // Read once when the JDK server classes load, so it is set before the first server.
+        System.getProperties().putIfAbsent("sun.net.httpserver.nodelay", "true");
+    }
+
     private final com.sun.net.httpserver.HttpServer server;
     private final ExecutorService workers;
     private final int maxBodyBytes;
