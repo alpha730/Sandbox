@@ -4,15 +4,15 @@
 # scripts/golden/make_golden.ps1 + pack_golden.py), unpacked by the tests. The agent job runs
 # pytest against the built Java gateway (fake models, replays; never the network or an API key).
 #
-# This file lives only on the java-python-port branch of alpha730/Sandbox; main keeps the C++
-# project and its own workflow, unchanged.
-name: ci-java-python-port
+# The port is the main branch of alpha730/Sandbox. The C++ project (and its own workflow) is
+# preserved as the tag cpp-final, which this workflow never builds.
+name: ci
 
 on:
   push:
-    branches: [java-python-port]
+    branches: [main]
   pull_request:
-    branches: [java-python-port]
+    branches: [main]
 
 permissions:
   contents: read

@@ -5,13 +5,14 @@ against a set of defenses) from C++ to a Java backend and a Python agent.
 
 ## Branches of this repository
 
-| Branch | Contents |
+| Ref | Contents |
 |---|---|
-| `main` | The finished **C++ reference implementation** (results, frozen binaries, reports). Not changed by the port. |
-| `java-python-port` | **This port**: Java backend (`backend/`), Python agent (`agent/`, from phase 4), the scenario and defense files copied unchanged (`shared/`), the viewer pages (`frontend/`). |
+| `main` (default branch) | **This port**: Java backend (`backend/`), Python agent (`agent/`), the scenario and defense files copied unchanged (`shared/`), the viewer pages (`frontend/`). |
+| tag [`cpp-final`](https://github.com/alpha730/Sandbox/tree/cpp-final) | The finished **C++ reference implementation** (results, frozen binaries, reports), preserved unchanged. |
 
-The two branches have separate histories. CI for the port (`.github/workflows/ci.yml`) runs only
-on `java-python-port`; the C++ CI on `main` is its own.
+The two have separate histories. CI (`.github/workflows/ci.yml`) runs on `main`. The golden
+references the parity tests compare with are made from a local copy of the C++ project
+(`C:\Sandbox`, read only) by `scripts/golden/make_golden.ps1`.
 
 ## Status
 

@@ -1221,7 +1221,7 @@ Done 23 Dec 2026; results, accepted differences and the classes added beyond the
 - The C++ goldens are committed so CI runs the parity tests: one deterministic zip,
   `testdata/golden/cpp-golden.zip` (over ~10 MB unzipped), unpacked by the tests, after a secret
   scan (`scripts/golden/scan_secrets.ps1`).
-- Remote: not a new repository. The port lives on the branch `java-python-port` of `https://github.com/alpha730/Sandbox.git`; `main` there stays the C++ project. Never push to `main`, never force-push; CI triggers on `java-python-port` only.
+- Remote: not a new repository. The port lived on the branch `java-python-port` of `https://github.com/alpha730/Sandbox.git`, with `main` the C++ project. **Superseded (owner, 23 Dec 2026):** the port is now `main` (the default branch) and the C++ project is the tag [`cpp-final`](https://github.com/alpha730/Sandbox/tree/cpp-final); `C:\Sandbox` stays the local C++ copy for the goldens. Never force-push; CI triggers on `main`.
 
 ### Phase 2 as built
 

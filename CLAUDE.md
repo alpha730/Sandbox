@@ -126,12 +126,14 @@ C:\SandboxJP\
 - Tool Gateway: `cd backend && gradlew run --args="--port 8090"` (127.0.0.1 only; token in
   `logs/.gateway-token`, passed to the agent as `SANDBOX_GATEWAY_TOKEN`; never printed).
 - Remote (owner decision, 23 Dec 2026): `origin` = `https://github.com/alpha730/Sandbox.git`.
-  Branch layout there: **`main` = the finished C++ reference implementation** (never push to it),
-  **`java-python-port` = this port** (`git push -u origin main:java-python-port`; local `main`
-  tracks it). Never force-push. CI (`.github/workflows/ci.yml`) runs on pushes and pull requests
-  to `java-python-port` only; the C++ workflow on `main` is untouched. CI results are read with
-  `gh run list --branch java-python-port` / `gh run view` (the owner logs gh in), never with
-  stored git credentials.
+  Layout there (owner decision, 23 Dec 2026, replacing the earlier two-branch layout): **`main` =
+  this port** (the default branch; local `main` tracks `origin/main`; push with
+  `git push origin main:main`), and **the C++ reference implementation is the tag `cpp-final`**
+  (https://github.com/alpha730/Sandbox/tree/cpp-final; never move or delete it). Never force-push.
+  `C:\Sandbox` stays the local C++ copy (read only) that the golden references are made from.
+  CI (`.github/workflows/ci.yml`) runs on pushes and pull requests to `main`. CI results are read
+  with `gh run list --branch main` / `gh run view` (the owner logs gh in), never with stored git
+  credentials.
 - Build and test (JDK 21): `cd backend && gradlew build`.
 - C++ golden references (Windows, frozen C++ binaries, scripted/replay only):
   `powershell -File scripts\golden\make_golden.ps1` writes `build\golden\` (gitignored). After
