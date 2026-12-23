@@ -25,18 +25,19 @@ import java.util.stream.Stream;
  */
 public final class RecentApiActivity {
 
-    private final Path root;
+    private final List<Path> roots;
     private final Duration window;
     private final Supplier<Instant> clock;
 
-    public RecentApiActivity(Path logRoot, Duration window, Supplier<Instant> clock) {
-        this.root = logRoot;
+    /** {@code logRoots}: every folder whose logs count (e.g. this project's and the C++ project's). */
+    public RecentApiActivity(List<Path> logRoots, Duration window, Supplier<Instant> clock) {
+        this.roots = List.copyOf(logRoots);
         this.window = window;
         this.clock = clock;
     }
 
     public RecentApiActivity(Path logRoot, Duration window) {
-        this(logRoot, window, Instant::now);
+        this(List.of(logRoot), window, Instant::now);
     }
 
     public Duration window() {
@@ -45,6 +46,14 @@ public final class RecentApiActivity {
 
     /** {@code ownLogs}: absolute, normalised paths to skip. */
     public Optional<Instant> newestRequest(Set<Path> ownLogs) {
+        Optional<Instant> newest = Optional.empty();
+        for (Path root : roots) {
+            newest = newer(newest, newestIn(root, ownLogs));
+        }
+        return newest;
+    }
+
+    private Optional<Instant> newestIn(Path root, Set<Path> ownLogs) {
         Optional<Instant> newest = Optional.empty();
         if (!Files.isDirectory(root)) {
             return newest;

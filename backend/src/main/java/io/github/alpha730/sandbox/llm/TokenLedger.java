@@ -23,20 +23,31 @@ public final class TokenLedger {
     private final Map<List<String>, DayUsage> byModelAndDay = new HashMap<>();
 
     public static TokenLedger scan(Path logDir) {
+        return scan(List.of(logDir));
+    }
+
+    /** Several log folders (e.g. this project's and the C++ project's); a folder that is missing counts as empty. */
+    public static TokenLedger scan(List<Path> logDirs) {
         final TokenLedger ledger = new TokenLedger();
+        for (Path dir : logDirs) {
+            ledger.scanFolder(dir);
+        }
+        return ledger;
+    }
+
+    private void scanFolder(Path logDir) {
         if (!Files.isDirectory(logDir)) {
-            return ledger;
+            return;
         }
         try (Stream<Path> files = Files.walk(logDir)) {
             for (Path p : files.filter(Files::isRegularFile).filter(f -> f.toString().endsWith(".jsonl")).toList()) {
                 for (String line : new String(Files.readAllBytes(p), StandardCharsets.UTF_8).split("\n", -1)) {
-                    ledger.addLine(line);
+                    addLine(line);
                 }
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        return ledger;
     }
 
     private void addLine(String line) {

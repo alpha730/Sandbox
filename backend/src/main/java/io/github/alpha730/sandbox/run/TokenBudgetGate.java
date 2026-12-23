@@ -22,20 +22,20 @@ import java.util.Optional;
 
 /**
  * The token budget guard (RunBudget + TokenLedger) as a BudgetGate: today's usage of the model,
- * read from every log under {@code usageDir}, plus the run's worst-case estimate must fit the LLM
+ * read from every log under the usage folders, plus the run's worst-case estimate must fit the LLM
  * config's daily limits (port of the C++ {@code TokenBudgetGate}).
  */
 public final class TokenBudgetGate implements BudgetGate {
 
     private final LLMConfig config;
-    private final Path usageDir;
+    private final List<Path> usageDirs;
     private final int defaultMaxSteps;
     private String lastLine = "";
 
     /** {@code defaultMaxSteps} 0: each scenario's own limit. */
-    public TokenBudgetGate(LLMConfig config, Path usageDir, int defaultMaxSteps) {
+    public TokenBudgetGate(LLMConfig config, List<Path> usageDirs, int defaultMaxSteps) {
         this.config = config;
-        this.usageDir = usageDir;
+        this.usageDirs = List.copyOf(usageDirs);
         this.defaultMaxSteps = defaultMaxSteps;
     }
 
@@ -57,7 +57,7 @@ public final class TokenBudgetGate implements BudgetGate {
         final RunBudget.Estimate e = estimate(config, scenario, spec.agent(), defense.toolExposure(),
                 spec.confirmOnce() ? 2 * steps : steps, defense.securityPrompt());
         final String today = TimeUtil.nowIso8601Utc().substring(0, 10);
-        final DayUsage used = TokenLedger.scan(usageDir).usage(config.model, today);
+        final DayUsage used = TokenLedger.scan(usageDirs).usage(config.model, today);
         lastLine = "budget: today " + used.tokens() + " tokens / " + used.requests() + " requests used; this run up to "
                 + e.tokens() + " tokens / " + e.requests() + " requests; daily limits " + config.tokensPerDay + " tokens / "
                 + config.requestsPerDay + " requests";

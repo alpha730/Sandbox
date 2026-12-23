@@ -64,7 +64,7 @@ public final class GatewayRouter implements ApiHandler {
         this.token = token;
         this.catalog = new GatewayCatalog(config.shared());
         this.controller = controller;
-        this.activity = new RecentApiActivity(config.usageDir(), config.quietWindow(), config.clock());
+        this.activity = new RecentApiActivity(config.usageDirs(), config.quietWindow(), config.clock());
     }
 
     @Override
@@ -261,7 +261,7 @@ public final class GatewayRouter implements ApiHandler {
         final Path key = GatewayPaths.inside(config.root(), "llm_config", llmConfig);
         final BudgetMonitor monitor;
         synchronized (monitors) {
-            monitor = monitors.computeIfAbsent(key, k -> new BudgetMonitor(c, config.usageDir(), activity, config.clock()));
+            monitor = monitors.computeIfAbsent(key, k -> new BudgetMonitor(c, config.usageDirs(), activity, config.clock()));
         }
         return monitor.snapshot(ownLogs());
     }
@@ -315,7 +315,7 @@ public final class GatewayRouter implements ApiHandler {
             }
             if (llm.isPresent()) {
                 final RunSpec spec = RunSpec.make(scenario.id(), defense.name(), req.agent(), req.repeat(), req.confirmOnce(), logDir);
-                final LiveRunGuard guard = new LiveRunGuard(new TokenBudgetGate(llm.get(), config.usageDir(), req.maxSteps().orElse(0)),
+                final LiveRunGuard guard = new LiveRunGuard(new TokenBudgetGate(llm.get(), config.usageDirs(), req.maxSteps().orElse(0)),
                         () -> activity.newestRequest(ownLogs()), config.clock(), config.quietWindow());
                 final Optional<LiveRunGuard.Refusal> refusal = guard.refusal(spec, scenario, defense);
                 if (refusal.isPresent()) {

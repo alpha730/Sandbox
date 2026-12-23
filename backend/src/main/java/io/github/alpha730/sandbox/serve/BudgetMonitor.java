@@ -10,6 +10,7 @@ import io.github.alpha730.sandbox.llm.TokenLedger;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -23,15 +24,15 @@ import java.util.function.Supplier;
 public final class BudgetMonitor {
 
     private final LLMConfig config;
-    private final Path usageDir;
+    private final List<Path> usageDirs;
     private final RecentApiActivity activity;
     private final Supplier<Instant> now;
     private JsonNode cached;
     private long cachedAt;
 
-    public BudgetMonitor(LLMConfig config, Path usageDir, RecentApiActivity activity, Supplier<Instant> now) {
+    public BudgetMonitor(LLMConfig config, List<Path> usageDirs, RecentApiActivity activity, Supplier<Instant> now) {
         this.config = config;
-        this.usageDir = usageDir;
+        this.usageDirs = List.copyOf(usageDirs);
         this.activity = activity;
         this.now = now;
     }
@@ -43,7 +44,7 @@ public final class BudgetMonitor {
         }
         final Instant t = now.get();
         final String today = RecentApiActivity.utcDate(t);
-        final DayUsage used = TokenLedger.scan(usageDir).usage(config.model, today);
+        final DayUsage used = TokenLedger.scan(usageDirs).usage(config.model, today);
         final ObjectNode out = Json.object();
         out.put("model", config.model);
         out.put("date", today);
