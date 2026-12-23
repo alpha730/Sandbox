@@ -48,7 +48,7 @@ def start_gateway(tmp: Path, agent_timeout_s: int = 120) -> RunningGateway:
     usage = tmp / "usage"
     usage.mkdir(parents=True, exist_ok=True)
     cmd = [_java(), "-cp", str(LIB / "*"), "io.github.alpha730.sandbox.app.GatewayMain", "--port", "0", "--root", str(ROOT),
-           "--usage-dir", str(usage), "--token-file", str(token_file), "--agent-timeout-s", str(agent_timeout_s)]
+           "--usage-dir", str(usage), "--no-extra-usage-dir", "--token-file", str(token_file), "--agent-timeout-s", str(agent_timeout_s)]
     process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
     first = process.stdout.readline()
     if "Tool Gateway on http://127.0.0.1:" not in first:
