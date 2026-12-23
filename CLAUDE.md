@@ -42,8 +42,25 @@ Work **one phase at a time** and stop at the end of each phase so the owner can 
 7. **Log every raw prompt and every raw reply** (with the key removed).
 8. **Unit tests never call the network.** Java: scripted runs or a fake gateway client. Python:
    a fake LLM client and a mock HTTP transport.
-9. **Ask the owner before adding any dependency**, including ones the design proposes, and
-   before pushing.
+9. **Ask the owner before adding any dependency** and before pushing. Approved (23 Dec 2026):
+   Gradle wrapper, JDK 21 toolchain, Jackson, JUnit 5, the JDK's built-in HTTP server
+   (`com.sun.net.httpserver`, not Javalin), and in phase 4 `httpx` and `pytest` in `agent/.venv`.
+   Nothing else.
+10. **Gateway token.** Java generates a random per-session token at server start; the Python
+    agent/worker gets it from `SANDBOX_GATEWAY_TOKEN`. Never log, print, return or commit it.
+11. **Golden data.** The frozen C++ binaries may be run in **scripted and replay modes only (never
+    live)**, with every output under `build\golden\`. C++ live logs may be committed as test
+    fixtures (about 8) only after a secret scan.
+
+## Owner decisions (23 Dec 2026)
+
+Design approved; the full list is §13 of `docs/java-python-design.md`. In short: Java package root
+`io.github.alpha730.sandbox`; a final answer is a step with no tool calls (no `/answer`); live
+panel runs go to a Python worker the owner starts (Java never holds the key); 15 minutes without a
+step ends a gateway run as `Error`; "identical logs" means identical except the masked fields in
+design §6.4; remote is the private repo `alpha730/SandboxJP` (URL from the owner) with CI on
+`windows-latest` and `ubuntu-latest` (Gradle build and tests, plus pytest once the agent exists);
+the owner confirms the two-language rule with the course coordinator before phase 4.
 
 ## Parity rules (what keeps the old results valid)
 
@@ -96,8 +113,8 @@ C:\SandboxJP\
   an OOP project. Keep the C++ design patterns (Strategy, Decorator, Chain of Responsibility,
   Observer, Factory, State, Template Method, Builder) and keep the pattern table in the design
   doc true.
-- Java: package root `sandbox` with the C++ module names as sub-packages (`sandbox.core`,
-  `sandbox.tools`, …). Classes `PascalCase`, methods and fields `camelCase`; immutable value
+- Java: package root `io.github.alpha730.sandbox` with the C++ module names as sub-packages
+  (`…sandbox.core`, `…sandbox.tools`, …). Classes `PascalCase`, methods and fields `camelCase`; immutable value
   types as records where possible; no raw `null` returns where an `Optional` fits; checked input
   errors name the file and field (`ScenarioError`, `ConfigError`).
 - Python: one class per module, `snake_case` modules and functions, type hints everywhere,

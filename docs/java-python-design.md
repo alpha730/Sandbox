@@ -1,6 +1,6 @@
 # Design: Java backend + Python agent
 
-Status: **phase 0, for the owner's review.** Written 23 Dec 2026.
+Status: **approved by the owner on 23 Dec 2026** (decisions in §13). Written 23 Dec 2026.
 
 This document is the design for porting the finished C++ sandbox (`C:\Sandbox`) to a Java backend
 and a Python agent, as set out in the approved plan (`C:\Sandbox\docs\port\java-python-plan.md`).
@@ -21,7 +21,8 @@ Contents:
 9. [Test and validation plan per phase](#9-test-and-validation-plan-per-phase)
 10. [Proposed dependencies (need the owner's approval)](#10-proposed-dependencies)
 11. [Folder layout](#11-folder-layout)
-12. [Open questions](#12-open-questions)
+12. [Open questions](#12-open-questions) (answered in §13)
+13. [Owner decisions (23 Dec 2026)](#13-owner-decisions-23-dec-2026)
 
 ---
 
@@ -257,6 +258,7 @@ ended `Failed`, `Looped` or `Error` gets no confirmation, as in C++.
 | Bind | 127.0.0.1 only; no option to change it |
 | Host header | must be `127.0.0.1:<port>` or `localhost:<port>`, else 403 (DNS rebinding) |
 | Origin header | gateway requests must **not** carry an `Origin` header, else 403. Browsers always send one on cross-site requests; the Python agent never does. So no web page can drive the gateway |
+| Session token | every `/gateway/v1/*` request except `/health` must send `X-Gateway-Token: <token>`, else 401 `unauthorized`. Java generates a random 256-bit token (`SecureRandom`, hex) when the server starts and prints only the file it wrote it to (`logs/.gateway-token`, gitignored); the owner passes it to the Python agent or worker in the environment variable `SANDBOX_GATEWAY_TOKEN`. The token is never logged, never in a response, never in an audit event (owner decision 10) |
 | Content type | requests with a body: `Content-Type: application/json`, UTF-8; otherwise 415 |
 | Body size | at most 4 MiB per request, else 413 |
 | Protocol version | `protocol: 1` in `/health` and in every run response; a client that expects another version stops |
@@ -277,6 +279,7 @@ ended `Failed`, `Looped` or `Error` gets no confirmation, as in C++.
 | 400 | `bad_request` | malformed JSON, missing or unknown field, wrong type (the message names the field, like `ScenarioError`) |
 | 400 | `unknown_scenario`, `unknown_defense`, `unknown_agent` | not in `shared/scenarios` / `shared/configs`, or the agent type is not in the scenario's `agent_types` |
 | 400 | `forbidden_event` | an event type the agent may not post, or an event that contains key-like text (§5) |
+| 401 | `unauthorized` | missing or wrong `X-Gateway-Token` (compared in constant time) |
 | 403 | `forbidden` | wrong Host, or an Origin header present |
 | 404 | `unknown_run` | no such run id in this session |
 | 409 | `busy` | another run is active |
@@ -787,7 +790,9 @@ with 40 bytes of context on each side.
 
 ## 8. C++ → Java / Python class map
 
-Java packages mirror the C++ modules under the root package `sandbox` (open question 8). Python
+Java packages mirror the C++ modules under the root package **`io.github.alpha730.sandbox`**
+(owner decision 8). In the tables below that root is abbreviated to `sandbox.`, so
+`sandbox.core.DataItem` means `io.github.alpha730.sandbox.core.DataItem`. Python
 modules live in the package `sandbox_agent` (`agent/src/sandbox_agent/`), one class per module.
 "Both" means the class exists in Java and in Python, each with its own tests against the same
 C++ reference. Enums and small types that share a C++ header get their own Java file (one class
@@ -1181,3 +1186,34 @@ C:\SandboxJP\
 12. **Masked fields.** §6.4 lists the only fields that may differ between a Java and a C++ log
     (times and durations). Is "identical after masking exactly these" the right bar for "logs
     identical to C++"?
+
+---
+
+## 13. Owner decisions (23 Dec 2026)
+
+The design is approved. The answers to §12, which override anything above that differs:
+
+| # | Decision |
+|---|---|
+| 1 | The owner confirms the two-language rule with the course coordinator **before phase 4**. Phase 1 (pure Java) may start. |
+| 2 | Download Gradle once to create the wrapper; the build pins a **JDK 21 toolchain**. |
+| 3 | Create `agent/.venv` and install `httpx` and `pytest` into it **in phase 4**. |
+| 4 | Approved dependencies: Gradle wrapper, Jackson, JUnit 5, httpx, pytest, and the JDK's built-in HTTP server (not Javalin). **Nothing else without asking.** |
+| 5 | A final answer is a step with no tool calls, as in C++. **No `/answer` endpoint.** |
+| 6 | Live panel: a **Python worker the owner starts in their own terminal** (long-polls Java for panel jobs). Java never holds the key. |
+| 7 | (a) Run the frozen C++ binaries in **scripted and replay modes only, never live**, to produce golden logs and reports under `build\golden\`. (b) Commit about 8 C++ live logs as test fixtures **after a secret scan**. |
+| 8 | Java package root: **`io.github.alpha730.sandbox`**. |
+| 9 | Remote: a new **private** GitHub repository `alpha730/SandboxJP` (the owner creates it and gives the URL). CI like the C++ project: Gradle build and tests on `windows-latest` and `ubuntu-latest`, plus pytest once the agent exists. |
+| 10 | A random **per-session gateway token**, passed to the Python agent/worker in the environment variable `SANDBOX_GATEWAY_TOKEN`, never logged (§4.1). |
+| 11 | 15 minutes without a step ends a gateway run as `Error`. |
+| 12 | The bar for "logs identical to C++" is **identical except the masked fields in §6.4**. |
+
+### Phase 1 scope note
+
+The phase 1 engine must write the same logs as C++ for scripted runs under the `none` config,
+and the C++ engine always runs tool calls through `GuardedTool` and the `DefenseChain` (empty for
+`none`). Phase 1 therefore ports the chain's **mechanics** with no concrete policy: `Decision`,
+`DecisionType`, `PolicyOutcome`, `ChainResult`, `PolicyRunContext`, `AnswerReview`, the abstract
+`SecurityPolicy`, `AnswerPolicy` and `Approver`, `ApprovalGate`, `DefenseChain` and `GuardedTool`.
+The concrete policies, approvers, the answer filter, `DefenseConfig` and `PolicyFactory` are
+phase 2, as planned.
