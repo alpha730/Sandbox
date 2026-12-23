@@ -112,7 +112,13 @@ C:\SandboxJP\
 - Phase 0 approved (23 Dec 2026). Phase 1 approved (23 Dec 2026): `docs/parity/phase-1-report.md`.
   Phase 2 built and parity-checked (23 Dec 2026): `docs/parity/phase-2-report.md`. Waiting for
   the owner's review before phase 3.
-- Remote: `https://github.com/alpha730/SandboxJP.git` (private), branch `main`; never force-push.
+- Remote (owner decision, 23 Dec 2026): `origin` = `https://github.com/alpha730/Sandbox.git`.
+  Branch layout there: **`main` = the finished C++ reference implementation** (never push to it),
+  **`java-python-port` = this port** (`git push -u origin main:java-python-port`; local `main`
+  tracks it). Never force-push. CI (`.github/workflows/ci.yml`) runs on pushes and pull requests
+  to `java-python-port` only; the C++ workflow on `main` is untouched. CI results are read with
+  `gh run list --branch java-python-port` / `gh run view` (the owner logs gh in), never with
+  stored git credentials.
 - Build and test (JDK 21): `cd backend && gradlew build`.
 - C++ golden references (Windows, frozen C++ binaries, scripted/replay only):
   `powershell -File scripts\golden\make_golden.ps1` writes `build\golden\` (gitignored). After

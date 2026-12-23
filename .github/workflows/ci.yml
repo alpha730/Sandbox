@@ -3,11 +3,16 @@
 # testdata/golden/cpp-golden.zip (made from the frozen C++ binaries by
 # scripts/golden/make_golden.ps1 + pack_golden.py), unpacked by the tests. pytest is added once
 # the Python agent exists (phase 4).
-name: ci
+#
+# This file lives only on the java-python-port branch of alpha730/Sandbox; main keeps the C++
+# project and its own workflow, unchanged.
+name: ci-java-python-port
 
 on:
   push:
+    branches: [java-python-port]
   pull_request:
+    branches: [java-python-port]
 
 permissions:
   contents: read
