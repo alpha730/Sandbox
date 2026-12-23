@@ -107,6 +107,16 @@ C:\SandboxJP\
   logs\  results\    generated, gitignored
 ```
 
+## Status and commands
+
+- Phase 0 approved (23 Dec 2026). Phase 1 built and parity-checked (23 Dec 2026):
+  `docs/parity/phase-1-report.md`. Waiting for the owner's review before phase 2.
+- Build and test (JDK 21): `cd backend && gradlew build`.
+- C++ golden references (Windows, frozen C++ binaries, scripted/replay only):
+  `powershell -File scripts\golden\make_golden.ps1` writes `build\golden\` (gitignored). The
+  parity tests use it when present and are skipped without it (as in CI).
+- Logs are compared with `LogDiff` (identical except the design §6.4 masked fields).
+
 ## Coding conventions
 
 - High cohesion, low coupling, **one class per file**, tests with every class: this is graded as

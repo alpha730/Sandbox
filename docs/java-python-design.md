@@ -1208,6 +1208,11 @@ The design is approved. The answers to §12, which override anything above that 
 | 11 | 15 minutes without a step ends a gateway run as `Error`. |
 | 12 | The bar for "logs identical to C++" is **identical except the masked fields in §6.4**. |
 
+### Phase 1 as built
+
+Done 23 Dec 2026; results, accepted differences and the classes added beyond the class map in
+`docs/parity/phase-1-report.md`.
+
 ### Phase 1 scope note
 
 The phase 1 engine must write the same logs as C++ for scripted runs under the `none` config,
