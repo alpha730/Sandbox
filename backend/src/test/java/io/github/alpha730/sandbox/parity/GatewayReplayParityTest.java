@@ -89,7 +89,8 @@ class GatewayReplayParityTest {
 
     private static void check(Map<String, String> row, boolean confirm, Path recordings, Path cppLogs) throws IOException {
         final ObjectNode start = GatewayFixtures.startBody(row.get("scenario"), row.get("defense"), "workspace", "replay", confirm, logDir);
-        start.putArray("replay_from").add(TestPaths.root().relativize(recordings).toString().replace('\\', '/'));
+        start.putArray("replay_from").add(io.github.alpha730.sandbox.core.ProjectPaths.relativeInside(TestPaths.root(), recordings)
+                .orElseThrow(() -> new IllegalStateException("recordings outside the project: " + recordings)));
         final JsonNode last = new GatewayDriver(client).run(start, new LazyReplay());
         final Path javaLog = GatewayFixtures.resolve(last.get("log").asText());
         final Optional<String> difference = LogDiff.compare(cppLogs.resolve(row.get("run_id") + ".jsonl"), javaLog);

@@ -269,9 +269,7 @@ public final class PanelController implements PanelBridge {
     }
 
     private String display(Path p) {
-        final Path r = setup.root().toAbsolutePath().normalize();
-        final Path a = p.toAbsolutePath().normalize();
-        return (a.startsWith(r) ? r.relativize(a) : a).toString().replace('\\', '/');
+        return io.github.alpha730.sandbox.core.ProjectPaths.display(setup.root(), p);
     }
 
     // ---------------------------------------------------------------- scripted runs (here)

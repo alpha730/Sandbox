@@ -38,7 +38,7 @@ public final class LogFiles {
             final String shown = generic(argument);
             if (Files.isDirectory(p)) {
                 for (Path f : walk(p)) {
-                    final String rel = generic(p.relativize(f).toString());
+                    final String rel = io.github.alpha730.sandbox.core.ProjectPaths.relativeInside(p, f).orElseThrow();  // below p by construction
                     out.add(new LogFile(f, (shown.endsWith("/") ? shown : shown + "/") + rel));
                 }
             } else if (Files.isRegularFile(p)) {

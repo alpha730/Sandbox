@@ -38,7 +38,9 @@ class PanelApiTest {
         final GatewayRouter gateway = new GatewayRouter(config, GatewayToken.of(TOKEN), slot);
         final ServeCatalog catalog = new ServeCatalog(ScenarioTree.load(TestPaths.workspaceScenarios()), ServeCatalog.loadDefenses(TestPaths.configs()));
         final RunHistory history = new RunHistory();
-        final String logDir = root.relativize(tmp.resolve("ui")).toString().replace('\\', '/');
+        // The panel's log folder must be inside the project (the gateway refuses others), not in the
+        // temp folder, which can be on another drive (the Windows CI runner: checkout on D:, temp on C:).
+        final String logDir = "backend/build/panel-test-logs/" + tmp.getFileName();
         final PanelController panel = new PanelController(catalog, history, slot, gateway,
                 new PanelController.Setup(root, logDir, Duration.ZERO, Optional.of("shared/configs/llm/groq_qwen3.json"), Duration.ofSeconds(45)));
         final PanelApiRouter router = new PanelApiRouter(catalog, panel, history, PORT, "<html>panel</html>", Duration.ofMinutes(15));

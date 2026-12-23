@@ -51,6 +51,17 @@ class SandboxCliTest {
         assertTrue(r.err().contains("--strategy llm runs in the Python agent"), r.err());
     }
 
+    /** The temp folder may be on another drive than the project (the Windows CI runner): a clean refusal, no exception. */
+    @Test
+    void aReplayLogFolderOutsideTheProjectIsRefusedCleanly(@TempDir Path dir) {
+        final Result r = cli("run", "--scenarios", TestPaths.workspaceScenarios().toString(), "--match", "u1-benign", "--strategy", "replay",
+                "--replay", TestPaths.root().resolve("agent/tests/fixtures/cpp-logs").toString(),
+                "--config", TestPaths.configs().resolve("none.json").toString(), "--log-dir", dir.resolve("logs").toString(),
+                "--root", TestPaths.root().toString());
+        assertEquals(2, r.code(), r.err());
+        assertTrue(r.err().startsWith("usage error: --log-dir must be inside "), r.err());
+    }
+
     @Test
     void listScenariosPrintsWhatCppPrints() throws Exception {
         Assumptions.assumeTrue(TestPaths.goldenAvailable(), "no C++ goldens");

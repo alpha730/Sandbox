@@ -43,7 +43,8 @@ public final class GatewayFixtures {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        return TestPaths.root().relativize(dir).toString().replace('\\', '/');
+        return io.github.alpha730.sandbox.core.ProjectPaths.relativeInside(TestPaths.root(), dir)
+                .orElseThrow(() -> new IllegalStateException("test log folder outside the project: " + dir));
     }
 
     public static Path resolve(String relative) {

@@ -89,11 +89,9 @@ final class AgentBatch {
     /** {@code path} relative to {@code base} with '/', or a usage error naming {@code what} if it is outside. */
     static String inside(Path base, String path, String what) {
         final Path b = base.toAbsolutePath().normalize();
-        final Path p = Path.of(path).toAbsolutePath().normalize();
-        if (!p.startsWith(b)) {
-            throw new UsageError(what + " must be inside " + CliPaths.generic(b.toString()) + " for a replay through the gateway: " + path);
-        }
-        final String rel = CliPaths.generic(b.relativize(p).toString());
+        final String rel = io.github.alpha730.sandbox.core.ProjectPaths.relativeInside(b, Path.of(path))
+                .orElseThrow(() -> new UsageError(what + " must be inside " + CliPaths.generic(b.toString())
+                        + " for a run through the gateway: " + path));
         return rel.isEmpty() ? "." : rel;
     }
 }

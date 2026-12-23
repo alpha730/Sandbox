@@ -11,16 +11,19 @@ final class GatewayPaths {
     /** Throws 400 bad_request naming {@code field} if {@code value} leaves {@code base}. */
     static Path inside(Path base, String field, String value) {
         final Path b = base.toAbsolutePath().normalize();
-        final Path p = b.resolve(value).toAbsolutePath().normalize();
-        if (!p.startsWith(b)) {
+        final Path p;
+        try {
+            p = b.resolve(value).toAbsolutePath().normalize();
+        } catch (java.nio.file.InvalidPathException e) {
+            throw GatewayError.badRequest(field + ": not a valid path");
+        }
+        if (!io.github.alpha730.sandbox.core.ProjectPaths.isInside(b, p)) {
             throw GatewayError.badRequest(field + ": must stay inside the project folder " + b.getFileName());
         }
         return p;
     }
 
     static String display(Path root, Path p) {
-        final Path r = root.toAbsolutePath().normalize();
-        final Path abs = p.toAbsolutePath().normalize();
-        return (abs.startsWith(r) ? r.relativize(abs) : abs).toString().replace('\\', '/');
+        return io.github.alpha730.sandbox.core.ProjectPaths.display(root, p);
     }
 }
