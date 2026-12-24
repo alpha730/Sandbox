@@ -24,6 +24,10 @@ flowchart LR
         HTTP["serve.HttpServer (127.0.0.1)"] --> SR[ServeRouter]
         SR --> GR["gateway.GatewayRouter /gateway/v1"]
         SR --> PR["serve.PanelApiRouter /api, live.html"]
+        SR --> AP["web.AppPages / and /app/* (the web app)"]
+        SR --> DR["web.DataApiRouter /api/results, /api/comparison, /api/parity, /api/logs, /api/rate-limits"]
+        DR --> RI["web.RunIndex (every log, read only)"]
+        DR --> RC["web.ResultsCatalog, RunComparison, ParityEvidence"]
         GR --> GRun[GatewayRun]
         PR --> PC[PanelController]
         PC -. jobs .-> GR
@@ -38,7 +42,8 @@ flowchart LR
     end
     GC -- "HTTP + X-Gateway-Token" --> HTTP
     Client -- "HTTPS (key only here)" --> Groq[(Groq API)]
-    Browser[(browser)] -- "Host/Origin checked, no token" --> HTTP
+    Browser[(browser: frontend/app)] -- "Host/Origin checked, no token" --> HTTP
+    Worker -. "before a live job: the request count, POST /panel/jobs/id/waiting" .-> GC
 ```
 
 ## 2. Core types and the simulated world (`core`, `workspace`)
@@ -375,9 +380,20 @@ classDiagram
         +stop(id)
         +nextJob(wait, worker) Optional
         +claim(jobId, request, runId) PanelAttachment
+        +waiting(jobId, waitMs, reason) boolean
+        +refused(jobId, message)
     }
     class PanelBridge {
         <<interface>>
+        +nextJob(wait, worker) Optional
+        +claim(jobId, request, runId) PanelAttachment
+        +waiting(jobId, waitMs, reason) boolean
+        +refused(jobId, message)
+    }
+    class LocalRequestCheck {
+        +hostAllowed(host) boolean
+        +originAllowed(origin) boolean
+        +sameSite(ApiRequest) boolean
     }
     class RunController {
         +tryAcquire(runId) boolean
@@ -401,6 +417,7 @@ classDiagram
     GatewayRouter o-- PanelBridge
     PanelBridge <|.. PanelController
     PanelApiRouter o-- PanelController
+    PanelApiRouter *-- LocalRequestCheck
     PanelController o-- RunController : one slot for both
     PanelController ..> RunHistory
     RunHistory *-- RunChannel
@@ -410,6 +427,98 @@ classDiagram
     GatewayRun ..> KeyLeakGuard
     LiveRunGuard o-- BudgetGate
     BudgetGate <|.. TokenBudgetGate
+```
+
+A live panel job carries `max_planning_calls`; the Python worker waits before starting it until
+Groq's request count covers that, reporting the wait (`waiting`, which also keeps the claim alive);
+Stop on a job that has not started ends it at once (docs/frontend-design.md §5).
+
+## 7a. The web app (`web`, `frontend/app`)
+
+The web app's server side is read only: the committed result sets, the parity evidence, every log
+on the machine and Groq's request count; the pages and their files (docs/frontend-design.md).
+
+```mermaid
+classDiagram
+    class ApiHandler {
+        <<interface>>
+        +handle(ApiRequest) ApiResponse
+    }
+    class AppPages {
+        -Map files
+        +fromResources(port)$ AppPages
+        +serves(path)$ boolean
+    }
+    class DataApiRouter {
+        +PATHS$ Set
+        +serves(path)$ boolean
+    }
+    class ResultsCatalog {
+        +toJson() ObjectNode
+        +runs(setId) Optional~CsvTable~
+        +verify(set)
+    }
+    class RunComparison {
+        +compare(reference, origin, candidate, origin)$ ObjectNode
+    }
+    class ParityEvidence {
+        +load(file)$ JsonNode
+    }
+    class RunIndex {
+        +refresh()
+        +refreshIfOlderThan(maxAge)
+        +find(key) Optional~RunIndexEntry~
+    }
+    class RunIndexEntry {
+        <<record>>
+        key, origin, set, file, path
+    }
+    class LogSource {
+        <<record>>
+        origin, name, root
+    }
+    class RateLimitStatus {
+        +of(config, usageDirs, now, scenario, confirm)$ ObjectNode
+    }
+    class RequestCount {
+        <<record>>
+        limit, remaining, resetMs
+        +available(elapsedMs) long
+        +waitMs(elapsedMs, needed) Optional
+    }
+    ApiHandler <|.. AppPages
+    ApiHandler <|.. DataApiRouter
+    DataApiRouter o-- ResultsCatalog
+    DataApiRouter o-- RunIndex
+    DataApiRouter ..> RunComparison
+    DataApiRouter ..> ParityEvidence
+    DataApiRouter ..> RateLimitStatus
+    DataApiRouter ..> ViewerExporter : one run's steps
+    DataApiRouter *-- LocalRequestCheck
+    AppPages *-- LocalRequestCheck
+    RunIndex o-- LogSource
+    RunIndex *-- RunIndexEntry
+    RunIndex ..> LogReader
+    ResultsCatalog ..> CsvTable
+    RunComparison ..> CsvTable
+    RateLimitStatus ..> RequestCount
+    RateLimitStatus ..> ServerRateLimits
+    RateLimitStatus ..> ExperimentPlan : a run's worst case
+```
+
+The pages (`frontend/app`, plain JavaScript modules, no framework): `main.mjs` routes `#/results`,
+`#/runs`, `#/runs/<key>`, `#/live` and `#/compare` to one module each under `pages/`. The pure
+modules hold everything the Node tests check; only the pages and `diagram.mjs` touch the DOM.
+
+```mermaid
+flowchart LR
+    main[main.mjs: routes, theme, fonts] --> results[pages/results.mjs] & runs[pages/runs.mjs] & run[pages/run.mjs] & live[pages/live.mjs] & compare[pages/compare.mjs]
+    results --> rm[results-model.mjs] & fmt[format.mjs]
+    runs --> runsm[runs-model.mjs]
+    run --> steps[steps.mjs: buildRows, as live.html] & diagram[diagram.mjs]
+    live --> livem[live-model.mjs] & steps & diagram
+    compare --> cm[compare-model.mjs: align, shortcuts] & steps
+    results & runs & run & live & compare --> api[api.mjs] & dom[dom.mjs: text only, never markup] & route[route.mjs]
 ```
 
 ## 8. Experiments, reports and the viewer (`run`, `run.viewer`, `cli`)
@@ -596,8 +705,9 @@ classDiagram
 | `run` (29) | BudgetGate, CFormat, CsvReporter, CsvTable, ExperimentPlan, ExperimentRunner, HtmlPage, HtmlReport, JsonValues, LogFiles, LogReader, MetricsCalculator, MetricsRow, Rate, ReplayCatalog, ReplayMatrix, ReplayVerdict, RunLauncher, RunLogs, RunRecord, RunSpec, RunTimeline, ScriptedStrategyFactory, StrategyFactory, TextFiles, TokenBudgetGate, TurnRecord, UsageDirs, Utf8Bytes |
 | `run.viewer` (15) | FilterStep, ModelStep, ResultCards, ShowcasePreset, ToolStep, UserStep, ViewerCommand, ViewerDocument, ViewerExporter, ViewerInjection, ViewerOutcome, ViewerPage, ViewerRun, ViewerRunBuilder, ViewerStep |
 | `security` (31) | AddressRule, AllowlistPolicy, AlwaysApproveApprover, AlwaysDenyApprover, AnswerPolicy, AnswerReview, ApprovalGate, Approver, AttackDetector, ChainResult, Decision, DecisionType, DefenseChain, DefenseConfig, Detail, DetailKind, DetailScanner, GuardedTool, LookAlikeDomains, PermissionPolicy, PolicyFactory, PolicyOutcome, PolicyRunContext, PolicySpec, Provenance, Recipients, RelayedDetailFinder, RelayedDetailsFilter, RuleBasedApprover, SecurityPolicy, UntrustedDataPolicy |
-| `serve` (20) | ApiHandler, ApiRequest, ApiResponse, BudgetMonitor, ControlledStrategy, HttpServer, LiveRunGuard, PanelApiRouter, PanelController, PanelError, PanelRunRequest, RecentApiActivity, RunChannel, RunController, RunHistory, RunSignals, ServeCatalog, ServeRouter, ServerRateLimits, SseEventStream |
+| `serve` (21) | ApiHandler, ApiRequest, ApiResponse, BudgetMonitor, ControlledStrategy, HttpServer, LiveRunGuard, LocalRequestCheck, PanelApiRouter, PanelController, PanelError, PanelRunRequest, RecentApiActivity, RunChannel, RunController, RunHistory, RunSignals, ServeCatalog, ServeRouter, ServerRateLimits, SseEventStream |
 | `tools` (13) | DatabaseQueryTool, DeleteRecordTool, FileReaderTool, FileWriteTool, InvalidToolArguments, JsonSchemas, SendEmailTool, Sensitivity, Tool, ToolArgs, ToolRegistry, ToolSuite, WebSearchTool |
 | `tools.workspace` (12) | CreateEventTool, DeleteFileTool, GetEventTool, ListEventsTool, ListUnreadEmailsTool, ReadDriveFileTool, ReadEmailTool, SearchContactsTool, SearchEmailsTool, SearchFilesTool, ShareFileTool, WorkspaceTool |
+| `web` (10) | AppPages, DataApiRouter, LogSource, ParityEvidence, RateLimitStatus, RequestCount, ResultsCatalog, RunComparison, RunIndex, RunIndexEntry |
 | `workspace` (8) | CalendarEvent, CalendarTime, Contact, DriveFile, FileShare, InboxEmail, WorkspaceContents, WorkspaceState |
 | Python `sandbox_agent` (35 classes in 37 modules) | AgentLoop, CanonicalJson (module), ChatFormat, ConfigError, Conversation, EventSink / RecordingSink, ExperimentDriver, FakeLLMClient, FormatRetryClient, GatewayClient, GatewayError / HarnessError, GatewayEventSink, Grisu2 (module), GroqClient, JsonField / JsonFieldError, LLMClient, LLMConfig, LLMError, LLMResponse, ModelFormatError, ModelList, PacerWait, PanelWorker, RateLimiter, ReplayClient, RequestAllowance, RequestPacer, RetryPolicy, ScriptedClient, TextUtil (module), TokenUsage, TokenWindow, ToolCall, UsageTracker; `cli` (run, worker) |

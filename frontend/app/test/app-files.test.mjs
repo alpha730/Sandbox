@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {dirname, join, relative} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {APP} from './helpers.mjs';
 
 const files = (dir = APP) => readdirSync(dir, {withFileTypes: true}).flatMap(d => d.isDirectory() ? (d.name === 'test' ? [] : files(join(dir, d.name))) : [join(dir, d.name)]);
@@ -41,4 +42,8 @@ test('every import resolves to a file of the app', () => {
 test('every module parses (node --check), the pages that need a browser included', () => {
   for (const f of modules()) execFileSync(process.execPath, ['--check', f], {stdio: 'pipe'});
   assert.ok(modules().length >= 12);
+});
+
+test('every module but main.mjs links: its imports name exports that exist (as the browser checks)', async () => {
+  for (const f of modules().filter(f => !f.endsWith('main.mjs'))) await import(pathToFileURL(f).href);
 });

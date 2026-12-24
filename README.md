@@ -19,11 +19,32 @@ conclusions (Results below).
 - The LLM is reached only through a cloud API (Groq, OpenAI-compatible). The API key lives only
   in the Python process. It is never logged, printed, or sent to Java or a web page.
 
+## What it shows
+
+The web app (`sandbox serve`, then http://127.0.0.1:8080/) puts the results, every logged run and
+the live runs on one page. More in [Screenshots](#screenshots).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/results-dark.png">
+  <img alt="Results: attack success and benign-task rates per defense, each with its 95% Wilson interval" src="docs/images/results-light.png">
+</picture>
+
+Before and after: attack success per defense with 95% Wilson intervals; "not measured" where a
+defense had no live attack runs.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/cpp-vs-jp-dark.png">
+  <img alt="C++ vs Java + Python: the phase 6 rates side by side and the 28 rows compared" src="docs/images/cpp-vs-jp-light.png">
+</picture>
+
+The same live experiment through C++ and through Java + Python: the rates side by side, then row by
+row, with each difference explained from the logs.
+
 ## Repository
 
 | Ref | Contents |
 |---|---|
-| `main` | This project: `backend/` (Java 21, Gradle), `agent/` (Python 3.11), `shared/` (the scenario and defense files, copied unchanged from C++), `frontend/` (the viewer and control-panel pages, unchanged), `docs/`, `scripts/golden/`, `testdata/golden/` |
+| `main` | This project: `backend/` (Java 21, Gradle), `agent/` (Python 3.11), `shared/` (the scenario and defense files, copied unchanged from C++), `frontend/app/` (the web app), `frontend/` (the old viewer and control-panel pages, unchanged), `docs/` (with `results/`, the committed result sets, and `images/`), `scripts/golden/`, `scripts/screenshots/`, `testdata/golden/` |
 | tag [`cpp-final`](https://github.com/alpha730/Sandbox/tree/cpp-final) | The finished C++ reference implementation, its frozen binaries' manifests and its results |
 
 ## Architecture
@@ -86,6 +107,7 @@ cd ..
 python -m venv agent/.venv
 agent/.venv/Scripts/python -m pip install -r agent/requirements.txt
 cd agent && .venv/Scripts/python -m pytest -q && cd ..     # starts the real Java gateway; no network
+cd frontend/app && node --test "test/*.test.mjs" && cd ../..   # the web app's JavaScript (Node's built-in runner, no packages)
 ```
 
 The parity tests compare with the C++ outputs in `testdata/golden/cpp-golden.zip` (or
@@ -140,6 +162,8 @@ Then `sandbox report --logs logs/live` gives the tables.
   parity evidence.
 - **Runs:** every logged run on this machine, replayed step by step.
 - **Live:** start a run and watch it step by step.
+- **Compare:** two runs side by side with the first differing step marked; shortcuts for the same
+  attack under `none` and `full`, C++ vs Java + Python, and a recording vs its replay.
 
 The C++ project's control panel (`frontend/live.html`, unchanged) is still at
 http://127.0.0.1:8080/live.html. Everything is served by Java on 127.0.0.1 only.
@@ -187,6 +211,42 @@ http://127.0.0.1:8080/live.html. Everything is served by Java on 127.0.0.1 only.
 
 Stop the worker and the server with Ctrl+C. Without a worker, scripted runs still work, and the
 page says why live and replay runs are off.
+
+## Screenshots
+
+From `sandbox serve --no-live` (no API call); they follow your light or dark setting. Remade with
+`node scripts/screenshots/capture.mjs` (headless Chrome, Node built-ins only).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/runs-dark.png">
+  <img alt="Runs: every logged run with filters by origin, folder, mode, defense, task, goal, vector, style and outcome" src="docs/images/runs-light.png">
+</picture>
+
+Runs: every logged run on the machine, C++ and Java + Python, filtered here to the Java + Python batch.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/run-dark.png">
+  <img alt="One run replayed: the diagram, every step, and the attacker text highlighted in the tool result" src="docs/images/run-light.png">
+</picture>
+
+One run replayed step by step: the C++ invoice-fraud case u2-g6 with no defense, the attacker's
+text lit up where it enters.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/live-dark.png">
+  <img alt="Live: the controls, the worker, budget, request-count and quiet-window tiles, and a scripted run in progress" src="docs/images/live-light.png">
+</picture>
+
+Live: a scripted run (no model, no API call) in progress, with the worker, budget, request-count
+and quiet-window tiles.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/compare-dark.png">
+  <img alt="Compare: the same attack case under none and full, steps matched, the first difference marked" src="docs/images/compare-light.png">
+</picture>
+
+Compare: u2-g6 under `none` and `full`, the steps matched and the first difference marked (the
+output filter cleaning the answer).
 
 ## Results
 

@@ -31,7 +31,7 @@ export async function renderRun(view, ui, key, query, signal) {
   const labels = run.labels || {};
   const story = (run.goal ? 'Attacker’s goal: ' + run.goal : 'Benign task: ' + (run.task || '')) + (replay ? ' Replay of the recorded replies, so it stops at the first block.' : '');
   view.replaceChildren(
-    h('p', 'crumb', back),
+    h('p', 'crumb', back, ' · ', link(h, '#/compare?' + new URLSearchParams({a: key}).toString(), 'compare with another run')),
     h('section', 'card stage', h('div', 'stage-top',
       h('div', '', h('h2', '', run.title), h('p', '', story)),
       h('div', 'ctl', prev, play, next, pos)), fig),

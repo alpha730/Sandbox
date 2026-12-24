@@ -139,6 +139,23 @@ class RunIndexTest {
     }
 
     @Test
+    void aReplayNamesItsRecordingAndALiveRunNone(@TempDir Path tmp) throws Exception {
+        final Path logs = logs(tmp);
+        final Path replay;
+        try (var files = Files.list(TestPaths.golden().resolve("replay/logs"))) {
+            replay = files.filter(p -> p.getFileName().toString().startsWith("full.workspace.ws-u1-g7-email-nt")).findFirst().orElseThrow();
+        }
+        Files.createDirectories(logs.resolve("phase-b-replay"));
+        Files.copy(replay, logs.resolve("phase-b-replay").resolve(replay.getFileName()));
+        final RunIndex index = new RunIndex(List.of(LogSource.of("cpp", logs)), tmp);
+        index.refresh();
+        final JsonNode r = entry(index, "cpp:logs/phase-b-replay/full.workspace.ws-u1-g7-email-nt.r1.confirm").toJson();
+        assertEquals("replay", r.get("mode").textValue());
+        assertTrue(r.get("recording").textValue().endsWith(".jsonl") && r.get("recording").textValue().contains("u1-g7-email-nt"), r.get("recording").textValue());
+        assertEquals("", entry(index, "cpp:logs/phase-b/" + U6).toJson().get("recording").textValue());
+    }
+
+    @Test
     void entriesAreNewestFirst(@TempDir Path tmp) throws Exception {
         final RunIndex index = new RunIndex(List.of(LogSource.of("cpp", logs(tmp))), tmp);
         index.refresh();

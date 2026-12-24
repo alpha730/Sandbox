@@ -6,6 +6,7 @@ import {link} from '../dom.mjs';
 import {count, originLabel, rateParts, tone, words} from '../format.mjs';
 import {ATTACK_RATES, BENIGN_RATES, PHASE_A_RATES, REPLAY_RATES, defensesWith, explanationOf, findSet, overallByDefense, sideBySide} from '../results-model.mjs';
 import {runHref} from '../route.mjs';
+import {compareHref} from '../compare-model.mjs';
 
 const REPO = 'https://github.com/alpha730/Sandbox/blob/main/';
 
@@ -85,7 +86,8 @@ export async function renderResults(view, ui) {
           h('th', 'mono', r.case), h('td', 'mono', r.defense),
           h('td', '', r.missing ? h('span', 'dim', 'no Java + Python run') : r.values.map(v => h('span', 'val' + (v.same ? '' : ' diff'), v.label + ': ', h('b', '', yn(v.reference) + ' / ' + yn(v.candidate))))),
           h('td', '', r.same ? 'yes' : h('b', '', 'no')),
-          h('td', 'links', openRun(r.reference_key, 'C++'), openRun(r.candidate_key, 'Java + Python')));
+          h('td', 'links', openRun(r.reference_key, 'C++'), openRun(r.candidate_key, 'Java + Python'),
+            keys.has(r.reference_key) && keys.has(r.candidate_key) ? link(h, compareHref(r.reference_key, r.candidate_key), 'compare side by side') : null));
         return why ? [main, h('tr', 'why', h('td', '', ''), h('td', '', ''), h('td', '', h('div', '', inline(why.what)), h('div', 'effect', inline(why.effect))), h('td', '', ''), h('td', '', ''))] : [main];
       })))),
     h('div', 'tscroll', h('table', 'tbl narrow', h('caption', '', 'Agreement per compared value'),

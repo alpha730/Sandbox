@@ -1,5 +1,6 @@
 package io.github.alpha730.sandbox.web;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.alpha730.sandbox.core.Json;
@@ -28,7 +29,7 @@ import java.util.stream.Stream;
  * Every logged run of the sources, for the Runs and Compare pages (docs/frontend-design.md §4).
  * Every *.jsonl below a source is read (never a .partial-N file, never one over
  * {@link #MAX_LOG_BYTES}); a file that holds exactly one finished run with its RunStarted is
- * listed, any other is counted as skipped. The index is kept in memory: {@link #refresh} reads only
+ * listed, any other is counted as skipped. A replay's entry names the recording it replays. The index is kept in memory: {@link #refresh} reads only
  * files that are new or changed (size or time) and drops those that are gone. A run is found by
  * its key, never by a path from a request. Thread-safe. Only reads.
  */
@@ -163,8 +164,20 @@ public final class RunIndex {
         final String stem = path.substring(0, path.length() - ".jsonl".length());
         final int slash = path.indexOf('/');
         final String set = slash < 0 ? "" : path.substring(0, slash);
+        final String recording = records.get(0).strategy.equals("replay") ? recordingOf(file) : "";
         return Optional.of(RunIndexEntry.of(source.origin() + ":" + source.name() + "/" + stem, source, set, display, file, size, modified,
-                records.get(0)));
+                records.get(0), recording));
+    }
+
+    /** A replay's recording: the file name its replayed requests name ("replay:confirm-u1-g7-email-nt.jsonl"), or "". */
+    static String recordingOf(Path log) {
+        for (JsonNode e : LogReader.events(log)) {
+            if (e.path("type").asText("").equals("LLMRequest")) {
+                final String model = e.path("data").path("model").asText("");
+                return model.startsWith("replay:") ? model.substring("replay:".length()) : "";
+            }
+        }
+        return "";
     }
 
     /** Every regular *.jsonl below {@code root} (links, to folders or files, are not followed), sorted; none if the folder is missing. */

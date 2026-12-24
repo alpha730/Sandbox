@@ -24,6 +24,12 @@ public record RunIndexEntry(String key, String origin, String set, String file, 
 
     /** From the run's record; {@code file}: the path as the page shows it. */
     public static RunIndexEntry of(String key, LogSource source, String set, String file, Path path, long size, long modified, RunRecord r) {
+        return of(key, source, set, file, path, size, modified, r, "");
+    }
+
+    /** {@code recording}: for a replay, the file name of the recorded run it replays ("" otherwise). */
+    public static RunIndexEntry of(String key, LogSource source, String set, String file, Path path, long size, long modified, RunRecord r,
+                                   String recording) {
         final ObjectNode j = Json.object();
         j.put("key", key);
         j.put("origin", source.origin());
@@ -59,6 +65,7 @@ public record RunIndexEntry(String key, String origin, String set, String file, 
         j.put("steps", r.steps);
         j.put("tool_calls", r.toolCalls);
         j.put("tokens", r.tokens);
+        j.put("recording", recording);
         return new RunIndexEntry(key, source.origin(), set, file, path, size, modified, j);
     }
 

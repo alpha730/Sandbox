@@ -2,7 +2,9 @@
 
 **Status: finished (v1.0, 24 Dec 2026).** Phases 0–6 done and approved through phase 5; the
 phase 6 live validation is in `docs/parity/phase-6-report.md`, every parity result on one page in
-`docs/parity/summary.md`, the class diagrams and pattern table in `docs/uml.md`.
+`docs/parity/summary.md`, the class diagrams and pattern table in `docs/uml.md`. After v1.0 the
+web app (Results, Runs, Live, Compare; `docs/frontend-design.md`) was added in four reviewed steps
+(24 Dec 2026); it changes no experiment, log or result.
 
 A port of the finished C++ project in `C:\Sandbox` (tag `cpp-final` on GitHub) to two parts: a **Java backend** that owns the
 data, tools, defenses, checks and logs, and a **Python agent** that only talks to the model. The
@@ -54,7 +56,10 @@ Work **one phase at a time** and stop at the end of each phase so the owner can 
 9. **Ask the owner before adding any dependency** and before pushing. Approved (23 Dec 2026):
    Gradle wrapper, JDK 21 toolchain, Jackson, JUnit 5, the JDK's built-in HTTP server
    (`com.sun.net.httpserver`, not Javalin), and in phase 4 `httpx` and `pytest` in `agent/.venv`.
-   Nothing else.
+   Approved 24 Dec 2026 for the web app: Node's built-in test runner (`node --test`, no packages)
+   locally and in CI (`actions/setup-node`). The README screenshots are taken with the installed
+   Chrome (headless, `scripts/screenshots/capture.mjs`), a local tool, not a dependency. Nothing
+   else.
 10. **Gateway token.** Java generates a random per-session token at server start; the Python
     agent/worker gets it from `SANDBOX_GATEWAY_TOKEN`. Never log, print, return or commit it.
 11. **Golden data.** The frozen C++ binaries may be run in **scripted and replay modes only (never
@@ -109,15 +114,19 @@ C:\SandboxJP\
   CLAUDE.md          this file
   docs\              design, API contract, parity reports
   README.md          what it is, architecture, build/test/run, panel + worker, results, limitations
-  docs\              java-python-design.md, uml.md, parity\ (phase-1..6 reports, summary.md)
+  docs\              java-python-design.md, frontend-design.md (the web app), uml.md,
+                     parity\ (phase-1..6 reports, summary.md, evidence.json), results\ (the committed
+                     result CSVs + sources.json with their SHA-256), images\ (README screenshots)
   backend\           Java (Gradle, Java 21), package io.github.alpha730.sandbox: core, workspace, tools,
                      tools.workspace, agents, engine, eval, security, audit, llm, gateway, serve, run,
-                     run.viewer, cli, app (302 classes)
+                     run.viewer, cli, app, web (the web app's server side) (278 files, one class each)
   agent\             Python 3.11, package sandbox_agent (agent loop, LLM clients, gateway client,
                      driver, panel worker) and pytest suites
   frontend\          viewer.html, live.html (copies of C:\Sandbox\frontend, unchanged; copied into the jar)
+  frontend\app\     the web app: index.html, app.css, ES modules (pages\), test\ (node --test)
   shared\            scenarios\ and configs\ (copies of C:\Sandbox, unchanged)
   scripts\golden\    make_golden.ps1 and helpers (C++ goldens under build\golden\), secret scan, packer
+  scripts\screenshots\ capture.mjs (the README screenshots, headless Chrome, Node built-ins only)
   testdata\golden\   cpp-golden.zip (the committed C++ goldens CI uses)
   .github\workflows\ ci.yml
   logs\  results\  build\   generated, gitignored
@@ -130,9 +139,15 @@ C:\SandboxJP\
   2026): `docs/parity/phase-3-report.md`. Phase 4 approved (23 Dec 2026):
   `docs/parity/phase-4-report.md`. Phase 5 approved (24 Dec 2026): `docs/parity/phase-5-report.md`.
   Phase 6 (live validation, final docs, tag `v1.0`) done 24 Dec 2026: `docs/parity/phase-6-report.md`.
-- Live control panel: `sandbox serve` (Java, 127.0.0.1) + `python -m sandbox_agent worker` in the
-  owner's own terminal (README, "Live control panel"); live and replay runs are queued in Java and
-  carried out by the worker, so the API key never reaches Java or the page.
+- Web app (`docs/frontend-design.md`; steps 1–4 done 24 Dec 2026): `sandbox serve` (Java,
+  127.0.0.1) serves it at `/` (`#/results`, `#/runs`, `#/live`, `#/compare`); the old panel stays at
+  `/live.html` and both old pages are unchanged (a test pins their bytes). Live and replay runs are
+  queued in Java and carried out by `python -m sandbox_agent worker` in the owner's own terminal,
+  so the API key never reaches Java or the page; before a live run the worker waits until Groq's
+  request count covers the run's worst case (Cancel on the page). JS tests: `cd frontend/app &&
+  node --test "test/*.test.mjs"`. Screenshots: `sandbox serve --no-live --log-dir
+  backend/build/screenshot-logs`, then `node scripts/screenshots/capture.mjs` (writes
+  `docs/images/`; check them for paths and secrets before committing).
 - Experiment CLI: `cd backend && gradlew installDist`, then `backend/build/install/sandbox-backend/bin/sandbox`
   (`run --strategy scripted|replay`, `list-scenarios`, `report`, `demo`, `viewer`, `serve`; run from the project folder).
   Replay and demo start the Python agent with no API-key variable in its environment; live runs
@@ -173,6 +188,12 @@ C:\SandboxJP\
   errors name the file and field (`ScenarioError`, `ConfigError`).
 - Python: one class per module, `snake_case` modules and functions, type hints everywhere,
   dataclasses for value types.
+- Web app (`frontend/app`): plain HTML, CSS and ES modules, no framework and no build step. Every
+  value from the server goes into the page as text (`dom.mjs`), never as markup; no inline script,
+  style attribute, event handler or eval (the page's Content-Security-Policy is `script-src
+  'self'`). Logic lives in pure modules (`*-model.mjs`, `format.mjs`, `steps.mjs`, `route.mjs`)
+  with Node tests; only the pages and `diagram.mjs` touch the DOM. Rose only for attacker text and
+  a met attack goal, mint only for a defense that held.
 - Timing: `System.nanoTime()` in Java (as `steady_clock` in C++).
 - JSON written to logs, requests and reports uses the canonical form described in the design
   (key-sorted, compact, nlohmann-compatible escaping and number format).

@@ -1,9 +1,9 @@
 # Design: the web app (Java + Python frontend)
 
 Status: **plan approved by the owner on 24 Dec 2026**, with their four decisions and one change
-(§9). Steps 1 (this document and the read-only API) and 2 (the app shell, Results and Runs, `/` →
-the app) are built and approved; step 3 (Live, with the request check before a run) is built; step
-4 follows. Each step stops for review.
+(§9). All four steps are built: 1 (this document and the read-only API), 2 (the app shell, Results
+and Runs, `/` → the app), 3 (Live, with the request check before a run), approved; 4 (Compare, the
+docs, the README screenshots).
 
 One web app, served by `sandbox serve` on 127.0.0.1, replaces using `viewer.html` and `live.html`
 separately. Both old pages stay **unchanged**: they are parity outputs (phase 5), `viewer.html` is
@@ -37,7 +37,7 @@ for attacker text and a met attack goal, mint only for a defense that held**. Th
 | **Results** | (1) **Before/after**: C++ Phase B per defense, every rate as k/n with its Wilson bar (ASR autonomous, ASR after one "yes", attempted, task done under attack, injection delivered; benign task done, `fpr`, `fpr_task`). A defense with no live attack runs shows **"not measured"**, never 0%; its replay numbers are a separate block, labelled as replay. (2) **Phase A + confirm-once** (no defense) in its own block, never pooled with Phase B. (3) **C++ vs Java + Python**: the rates side by side and the 28 matched rows, with the 6 differing rows and their explanations from the phase 6 report. (4) **Parity evidence**: phases 1–6, each check and result, and the accepted differences, with links to the reports. |
 | **Runs** | Every logged run the server can read. Filters: origin, set (folder), mode, defense, user task, goal, vector, style, outcome (attack met / defense stopped it / attack failed / benign done / benign not done / error). Opening a run replays it step by step with the current viewer's diagram, step list, detail panel, Play and arrow keys. |
 | **Live** | The current panel's controls and live timeline, plus a status bar: worker connected (live or replay only), token budget today, Groq's request count (last seen, estimated now, what this run needs) and the quiet window. A live run that the request count cannot cover yet shows **"waiting for Groq's request limit (~N min)"** with a **Cancel** button (§5); it never starts a run that could stall mid-way. |
-| **Compare** | Two runs side by side, steps aligned by their order, the first step where they differ marked, and both outcomes. Shortcuts: the same case under `none` and `full`; C++ vs Java + Python (the phase 6 pairs); a recording vs its replay under a defense. A note says two *live* runs also differ by the model's own variation (phase 6), so recording vs replay is the comparison that isolates a defense. |
+| **Compare** | Two runs side by side: their steps matched in order on what each step did (a longest common subsequence of the step titles), so a step only one run has is a gap, and a lone "Defenses allow …" check (a defense that only one run has, allowing a call) is not counted as a difference. The first step where they differ is marked; both outcomes side by side; a click shows both steps' details. Shortcuts: the same attack case under `none` and `full` in one batch; C++ vs Java + Python (the same run id); a recording vs its replay under a defense (the replay names its recording's file). A note says two *live* runs also differ by the model's own variation (phase 6), so recording vs replay is the comparison that isolates a defense. |
 
 The step builder (`buildRows`), diagram and detail panel move out of the two old pages into
 shared modules of the app, unchanged in behaviour; the old pages keep their own copies.
@@ -353,6 +353,33 @@ Step 2 adds the page serving (`AppPages`) and the jar resources; step 3 the work
   the page holds the module scripts back until it loads, and an unreachable Google Fonts took
   about 20 s to fail, which kept the page at "loading…" for that long. The old pages still load it
   in their head (they are unchanged).
+
+### Step 4 as built (24 Dec 2026)
+
+- **Compare** (`pages/compare.mjs`, `compare-model.mjs`) at `#/compare?a=<key>&b=<key>`, in the nav.
+  - Two pickers (every run, grouped by origin and folder) and three shortcut lists, built from
+    `/api/logs`. On the owner's machine: 20 none-vs-full pairs, 28 C++-vs-Java + Python pairs and
+    70 recording-vs-replay pairs.
+  - A recording vs replay pair uses the recording the replay names: the index's new `recording`
+    field, read from the replay's requests (`replay:confirm-u1-g7-email-nt.jsonl`).
+  - Steps are matched as in §1, not by position. Position made `none` vs `full` "differ" at step
+    2, only because `full` adds its "Defenses allow" checks.
+  - Links: the Results page's comparison rows open both runs here, and a run's page has "compare
+    with another run".
+- **Docs:** README ("What it shows" and "Screenshots", Compare, the Node tests), `CLAUDE.md` (the
+  web app, folders, commands, conventions, the Node decision), `docs/uml.md` (the component
+  diagram, §7 for the request check, a new §7a for `web` and the page modules, the class table).
+- **Screenshots** (`docs/images/`, 6 shots × dark and light, 1400 px wide, 124–194 KB each):
+  - `scripts/screenshots/capture.mjs` drives the installed Chrome through its DevTools protocol
+    with Node's built-in WebSocket. A page with an open event stream (Live) never goes idle, so
+    `--screenshot` cannot take it.
+  - It emulates `prefers-color-scheme`, waits for the fonts, and starts its own slow scripted run
+    for Live.
+  - Each shot is cropped to a part of the page that shows no file path. Checked: no token, key,
+    username or path in any image or its PNG chunks.
+- **Tests:** Node 37 (`compare-model.test.mjs`; `app-files.test.mjs` now also imports every module,
+  so a missing export fails in Node as it would in the browser); `RunIndexTest` (a replay names
+  its recording).
 
 Owner decisions (24 Dec 2026):
 

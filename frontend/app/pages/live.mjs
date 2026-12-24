@@ -138,6 +138,12 @@ export async function renderLive(view, ui, signal) {
       const d = data(e);
       run = Object.assign(d, {steps: [], outcome: null});
       run.injection = run.injection || {};
+      // the form shows the run on screen
+      if (scenarios.some(s => s.id === d.scenario)) scenarioSel.value = d.scenario;
+      if (configs.some(c => c.name === d.defense)) defenseSel.value = d.defense;
+      if (['scripted', 'replay', 'live'].includes(d.mode)) mode = d.mode;
+      confirm.checked = !!d.confirm_once;
+      updateNote();
       rtitle.textContent = d.title + ' · ' + (d.defense || 'none') + ' · ' + d.mode;
       rstory.textContent = d.goal ? 'Attacker’s goal: ' + d.goal : 'Benign task: ' + (d.task || '');
       stage.setRun(run, d.defense !== 'none');
