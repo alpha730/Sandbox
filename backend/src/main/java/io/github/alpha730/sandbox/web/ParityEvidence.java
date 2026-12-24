@@ -12,7 +12,8 @@ import java.nio.file.Path;
  * docs/parity/evidence.json: the rows of docs/parity/summary.md as data, for the Results page
  * (docs/frontend-design.md §3). Read on each request (the file is small), and checked for its shape:
  * every phase has a name, a report and checks, every check a "what" and a "result", and k/n
- * (where given) are whole numbers with k at most n. That it says what summary.md says is a test
+ * (where given) are whole numbers with k at most n, and every phase 6 explanation has its row,
+ * case, defense, what and effect. That it says what summary.md says is a test
  * (ParityEvidenceTest).
  */
 public final class ParityEvidence {
@@ -59,6 +60,13 @@ public final class ParityEvidence {
             final String at = name + ": accepted_differences[" + d++ + "]";
             text(diff, "what", at);
             text(diff, "why", at);
+        }
+        int r = 0;
+        for (JsonNode row : doc.path("phase6_differences")) {
+            final String at = name + ": phase6_differences[" + r++ + "]";
+            for (String f : new String[]{"row", "case", "defense", "what", "effect"}) {
+                text(row, f, at);
+            }
         }
         return doc;
     }

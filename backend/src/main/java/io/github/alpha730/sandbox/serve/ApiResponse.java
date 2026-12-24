@@ -5,8 +5,13 @@ import io.github.alpha730.sandbox.core.CanonicalJson;
 
 import java.nio.charset.StandardCharsets;
 
-/** One HTTP response, transport-free. JSON bodies are canonical JSON (design §4.1). */
-public record ApiResponse(int status, String contentType, byte[] body, Streamer stream) {
+/**
+ * One HTTP response, transport-free. JSON bodies are canonical JSON (design §4.1).
+ *
+ * @param security an HTML page's own Content-Security-Policy ("" for the old pages' policy,
+ *                 {@code HttpServer.PAGE_SECURITY}); the web app's pages are stricter
+ */
+public record ApiResponse(int status, String contentType, byte[] body, Streamer stream, String security) {
 
     /** Writes a streamed body (Server-Sent Events) until it ends or the client goes away. */
     @FunctionalInterface
@@ -15,7 +20,11 @@ public record ApiResponse(int status, String contentType, byte[] body, Streamer 
     }
 
     public ApiResponse(int status, String contentType, byte[] body) {
-        this(status, contentType, body, null);
+        this(status, contentType, body, null, "");
+    }
+
+    public ApiResponse(int status, String contentType, byte[] body, Streamer stream) {
+        this(status, contentType, body, stream, "");
     }
 
     /** A 200 response whose body {@code stream} writes as it goes (no length). */
@@ -25,6 +34,7 @@ public record ApiResponse(int status, String contentType, byte[] body, Streamer 
 
     public ApiResponse {
         body = body.clone();
+        security = security == null ? "" : security;
     }
 
     /** An HTML page. */

@@ -89,6 +89,20 @@ class ParityEvidenceTest {
     }
 
     @Test
+    void theSixPhase6ExplanationsAreThoseOfTheReport() throws Exception {
+        final String md = Files.readString(TestPaths.root().resolve("docs/parity/phase-6-report.md"), StandardCharsets.UTF_8);
+        final List<String> fromReport = table(md, "## Why the six rows differ (from the logs)").stream()
+                .map(r -> r.get(0) + " | " + r.get(1) + " | " + r.get(2)).toList();
+        final List<String> fromEvidence = new ArrayList<>();
+        for (JsonNode d : ParityEvidence.load(EVIDENCE).get("phase6_differences")) {
+            fromEvidence.add(d.get("row").textValue() + " | " + d.get("what").textValue() + " | " + d.get("effect").textValue());
+            assertEquals(d.get("case").textValue() + ", `" + d.get("defense").textValue() + "`", d.get("row").textValue());
+        }
+        assertEquals(fromReport, fromEvidence);
+        assertEquals(6, fromEvidence.size());
+    }
+
+    @Test
     void aBadFileIsRefusedNamingTheField(@TempDir Path tmp) throws Exception {
         final Path f = tmp.resolve("evidence.json");
         Files.writeString(f, "{\"phases\":[{\"phase\":\"1\",\"report\":\"r.md\",\"kind\":\"exact\",\"checks\":[{\"what\":\"x\",\"result\":\"\"}]}],"

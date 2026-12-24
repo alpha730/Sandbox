@@ -12,6 +12,7 @@ import io.github.alpha730.sandbox.serve.RunHistory;
 import io.github.alpha730.sandbox.serve.ServeCatalog;
 import io.github.alpha730.sandbox.serve.ServeRouter;
 import io.github.alpha730.sandbox.run.UsageDirs;
+import io.github.alpha730.sandbox.web.AppPages;
 import io.github.alpha730.sandbox.web.DataApiRouter;
 import io.github.alpha730.sandbox.web.LogSource;
 import io.github.alpha730.sandbox.web.ResultsCatalog;
@@ -37,8 +38,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * [--configs shared/configs] [--replay <log folder>...] [--token-file logs/.gateway-token] [--step-delay-ms 1200]
  * [--results docs/results] [--evidence docs/parity/evidence.json] [--runs-dir logs]... [--cpp-runs-dir C:\\Sandbox\\logs]...
  * [--no-cpp-runs]}:
- * the live control panel (the unchanged C++ frontend/live.html) and the Tool Gateway on one
- * 127.0.0.1 server. Scripted runs run here; live and replay runs are queued for the Python worker
+ * the web app (frontend/app, at /), the live control panel (the unchanged C++ frontend/live.html, at
+ * /live.html) and the Tool Gateway on one 127.0.0.1 server. Scripted runs run here; live and replay runs are queued for the Python worker
  * ({@code python -m sandbox_agent worker}), which the owner starts in their own terminal with the
  * session token (written to the token file, never printed) and, for live runs, the API key. The
  * web app's read-only data API (docs/frontend-design.md §4) is served too: the committed result
@@ -86,12 +87,14 @@ final class ServeCommand {
                 Path.of(args.get("--evidence", root.resolve("docs/parity/evidence.json").toString())),
                 new RunIndex(runSources(args, root), root), catalog.scenarios(), panel::config, config::usageDirs, config.clock()), http.port());
         handler.set(new ServeRouter(gateway, new PanelApiRouter(catalog, panel, history, http.port(), livePage(), config.agentTimeout()),
-                data, DataApiRouter::serves));
+                List.of(new ServeRouter.Route(AppPages::serves, AppPages.fromResources(http.port())),
+                        new ServeRouter.Route(DataApiRouter::serves, data))));
         final CountDownLatch stop = new CountDownLatch(1);
         Runtime.getRuntime().addShutdownHook(new Thread(stop::countDown));
         http.start();
         try {
-            out.println("Agent Run Viewer live control panel: http://127.0.0.1:" + http.port() + "/  (Ctrl+C to stop)");
+            out.println("Agent security sandbox (Java + Python): http://127.0.0.1:" + http.port() + "/  (Ctrl+C to stop)");
+            out.println("  the old live control panel: http://127.0.0.1:" + http.port() + "/live.html");
             out.println("  scenarios " + catalog.scenarios().size() + ", replay folders " + replay.size() + ", UI run logs in " + logDir);
             out.println("  live and replay runs are carried out by the Python worker; start it in your own terminal:");
             out.println("    SANDBOX_GATEWAY_TOKEN from " + CliPaths.generic(tokenFile.toAbsolutePath().normalize().toString())

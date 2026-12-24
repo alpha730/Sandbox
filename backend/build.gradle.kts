@@ -54,13 +54,36 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+// The web app's files (frontend/app, without its tests) and their list, /frontend/app/FILES: the
+// server serves only the files on that list (docs/frontend-design.md §2). No build step: the files
+// are copied as they are.
+val appDir = rootDir.parentFile.resolve("frontend/app")
+val appFileList by tasks.registering {
+    val out = layout.buildDirectory.file("generated/app-files/frontend/app/FILES")
+    inputs.dir(appDir)
+    outputs.file(out)
+    doLast {
+        val names = fileTree(appDir) { exclude("test/**") }.files.map { it.relativeTo(appDir).invariantSeparatorsPath }.sorted()
+        out.get().asFile.apply {
+            parentFile.mkdirs()
+            writeText(names.joinToString("\n", postfix = "\n"))
+        }
+    }
+}
+
 // The viewer template and the live panel page, unchanged copies of the C++ project's frontend/
-// (design §8.10, §8.12): served from the jar, so the CLI works from anywhere.
+// (design §8.10, §8.12): served from the jar, so the CLI works from anywhere. And the web app.
 tasks.processResources {
+    dependsOn(appFileList)
     from(rootDir.parentFile.resolve("frontend")) {
         include("viewer.html", "live.html")
         into("frontend")
     }
+    from(appDir) {
+        exclude("test/**")
+        into("frontend/app")
+    }
+    from(layout.buildDirectory.dir("generated/app-files"))
 }
 
 tasks.withType<JavaCompile>().configureEach {

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent security sandbox</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="/app/app.css">
+<script type="module" src="/app/main.mjs"></script>
+<!--
+  The web app of the Java + Python agent security sandbox (docs/frontend-design.md), served by
+  `sandbox serve` on 127.0.0.1 only. Plain HTML, CSS and JavaScript modules: no framework, no build
+  step, no inline script (Content-Security-Policy script-src 'self'). Every value from the server is
+  inserted as text, never as markup. The gateway token and the API key never reach this page.
+-->
+</head>
+<body><div class="wrap">
+<header class="top">
+<a class="brand mono" href="#/results">agent security sandbox</a>
+<nav aria-label="Pages">
+<a href="#/results" data-page="results">Results</a>
+<a href="#/runs" data-page="runs">Runs</a>
+<a href="/live.html" title="The live control panel (the old page, until the app’s own Live page)">Live ↗</a>
+</nav>
+<button class="pill mono" id="theme" type="button" aria-label="Colour theme">theme: auto</button>
+</header>
+<main id="view" aria-live="polite"><noscript><p class="loading">This page needs JavaScript.</p></noscript></main>
+<footer class="foot">Java + Python · the port of the C++ agent security sandbox, served by <span class="mono">sandbox serve</span> on 127.0.0.1 only. Live numbers are <span class="mono">qwen/qwen3.8-27b</span> on Groq at temperature 0. The office, people and addresses are fictional (.example domains). Replayed runs reuse the model’s recorded replies, so they stop at the first block.</footer>
+</div></body>
+</html>

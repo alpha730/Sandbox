@@ -1,14 +1,16 @@
 package io.github.alpha730.sandbox.serve;
 
+import io.github.alpha730.sandbox.web.AppPages;
 import io.github.alpha730.sandbox.web.DataApiRouter;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** Which handler answers which path: the gateway, the web app's data API, or the panel. */
+/** Which handler answers which path: the gateway, the web app's pages and data API, or the panel. */
 class ServeRouterTest {
 
     private static ApiHandler named(String name) {
@@ -21,7 +23,8 @@ class ServeRouterTest {
 
     @Test
     void eachPathGoesToItsHandler() {
-        final ServeRouter router = new ServeRouter(named("gateway"), named("panel"), named("data"), DataApiRouter::serves);
+        final ServeRouter router = new ServeRouter(named("gateway"), named("panel"),
+                List.of(new ServeRouter.Route(AppPages::serves, named("app")), new ServeRouter.Route(DataApiRouter::serves, named("data"))));
         assertEquals("gateway", route(router, "/gateway/v1/health"));
         assertEquals("gateway", route(router, "/gateway/v1"));
         for (String p : DataApiRouter.PATHS) {
@@ -30,13 +33,15 @@ class ServeRouterTest {
         assertEquals("panel", route(router, "/api/runs"));
         assertEquals("panel", route(router, "/api/status"));
         assertEquals("panel", route(router, "/api/logs/run/extra"));
-        assertEquals("panel", route(router, "/"));
+        assertEquals("app", route(router, "/"));
+        assertEquals("app", route(router, "/app/main.mjs"));
         assertEquals("panel", route(router, "/live.html"));
+        assertEquals("panel", route(router, "/api/runs/x/viewer"));
         assertEquals("panel", route(router, "/gateway/v10"));
     }
 
     @Test
-    void withoutADataHandlerEverythingButTheGatewayIsThePanels() {
+    void withoutExtraRoutesEverythingButTheGatewayIsThePanels() {
         final ServeRouter router = new ServeRouter(named("gateway"), named("panel"));
         assertEquals("panel", route(router, "/api/results"));
         assertEquals("gateway", route(router, "/gateway/v1/runs"));

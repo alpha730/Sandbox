@@ -72,7 +72,7 @@ class Panel:
         env = {k: v for k, v in os.environ.items() if "API_KEY" not in k.upper()}
         self.process = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", env=env)
         first = self.process.stdout.readline()
-        if "live control panel: http://127.0.0.1:" not in first:
+        if "http://127.0.0.1:" not in first:  # serve's first line names its address (the web app's since step 2)
             self.process.kill()
             pytest.fail("serve did not start: " + first + self.process.stdout.read())
         self.port = int(first.split("127.0.0.1:")[1].split("/")[0])
@@ -147,10 +147,14 @@ def _kinds(events):
 
 
 def test_page_and_catalog_are_served_without_the_token(panel):
-    page = panel.get("/")
+    page = panel.get("/live.html")  # the old panel, unchanged (since web app step 2, / is the new app)
     assert page.status_code == 200 and page.text == (ROOT / "frontend" / "live.html").read_text(encoding="utf-8")
     assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
     assert panel.token not in page.text
+    app = panel.get("/")
+    assert app.status_code == 200 and app.text == (ROOT / "frontend" / "app" / "index.html").read_text(encoding="utf-8")
+    assert "script-src 'self';" in app.headers["content-security-policy"] and "unsafe-inline" not in app.headers["content-security-policy"].split("style-src")[0]
+    assert panel.token not in app.text
     scenarios = panel.get("/api/scenarios").json()
     assert any(s["id"] == "ws-u6-g4-email-nt" and s["recorded"] for s in scenarios)
     assert panel.get("/api/configs").json()[0]["name"] == "none"

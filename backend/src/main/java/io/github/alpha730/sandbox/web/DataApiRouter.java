@@ -6,6 +6,7 @@ import io.github.alpha730.sandbox.core.Json;
 import io.github.alpha730.sandbox.engine.Scenario;
 import io.github.alpha730.sandbox.llm.LLMConfig;
 import io.github.alpha730.sandbox.run.CsvTable;
+import io.github.alpha730.sandbox.run.LogReader;
 import io.github.alpha730.sandbox.run.viewer.ViewerExporter;
 import io.github.alpha730.sandbox.serve.ApiHandler;
 import io.github.alpha730.sandbox.serve.ApiRequest;
@@ -28,7 +29,7 @@ import java.util.function.Supplier;
  *   GET /api/comparison                  C++ vs Java + Python, row by row (phase 6)
  *   GET /api/parity                      docs/parity/evidence.json
  *   GET /api/logs                        every logged run the server can read
- *   GET /api/logs/run?key=&lt;key&gt;          one of them, as the viewer's run JSON
+ *   GET /api/logs/run?key=&lt;key&gt;          one of them: its entry, the viewer's run JSON, how it ended
  *   GET /api/rate-limits[?scenario=&amp;confirm_once=1]   Groq's request count, estimated now (display only)
  * </pre>
  * Checks (§6): Host must name this server; the request must not come from another site (Origin,
@@ -141,8 +142,23 @@ public final class DataApiRouter implements ApiHandler {
         }
         final ObjectNode out = Json.object();
         out.set("entry", e.toJson());
+        out.set("finished", finished(e.path()));
         out.set("run", new ViewerExporter(setup.scenarios()).exportLog(e.path(), e.file(), ViewerExporter.Options.DEFAULT).toJson());
         return ApiResponse.json(200, out);
+    }
+
+    /** How the run ended, from its RunFinished event: status, errored, failure_reason (what the viewer's run JSON leaves out). */
+    static ObjectNode finished(Path log) {
+        final ObjectNode out = Json.object();
+        for (JsonNode ev : LogReader.events(log)) {
+            if (ev.path("type").asText("").equals("RunFinished")) {
+                final JsonNode d = ev.path("data");
+                out.put("status", d.path("status").asText(""));
+                out.put("errored", d.path("errored").asBoolean(false));
+                out.put("failure_reason", d.path("failure_reason").asText(""));
+            }
+        }
+        return out;
     }
 
     private ApiResponse rateLimits(ApiRequest request) {

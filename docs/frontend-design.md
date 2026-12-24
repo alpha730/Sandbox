@@ -1,8 +1,8 @@
 # Design: the web app (Java + Python frontend)
 
 Status: **plan approved by the owner on 24 Dec 2026**, with their four decisions and one change
-(§9). Step 1 (this document and the read-only API) is built; steps 2–4 follow, each stopping for
-review.
+(§9). Step 1 (this document and the read-only API) is built and approved; step 2 (the app shell,
+Results and Runs, `/` → the app) is built; steps 3–4 follow, each stopping for review.
 
 One web app, served by `sandbox serve` on 127.0.0.1, replaces using `viewer.html` and `live.html`
 separately. Both old pages stay **unchanged**: they are parity outputs (phase 5), `viewer.html` is
@@ -45,7 +45,7 @@ shared modules of the app, unchanged in behaviour; the old pages keep their own 
 
 | Path | Serves |
 |---|---|
-| `/` | the app (`frontend/app/index.html`), from step 2. Until then `/` is the old panel, as now |
+| `/` | the app (`frontend/app/index.html`; since step 2) |
 | `/live.html` | the old panel, unchanged |
 | `/app/<file>` | the app's own files (a fixed list built into the jar; anything else is 404) |
 | `/api/*` | the existing panel API (unchanged) and the read-only API of §4 |
@@ -132,7 +132,8 @@ The keys let the page open either run in Runs or both in Compare (if the logs ar
 ### `GET /api/parity`
 
 `docs/parity/evidence.json` as it is (phases, checks with result text and k/n where there is one,
-accepted differences, report paths).
+accepted differences, report paths, and since step 2 `phase6_differences`: the six explanations of
+the phase 6 report's table "Why the six rows differ", tested against it like the rest).
 
 ### `GET /api/logs` and `GET /api/logs/run?key=<key>`
 
@@ -159,8 +160,10 @@ accepted differences, report paths).
 - **Caching:** the index is kept in memory and rescanned at most every 5 s; only changed files are
   read again.
 - **One run:** `/api/logs/run` looks the key up **in the index** and returns `{"entry": {…},
-  "run": {…}}`, where `run` is the viewer's run JSON (`ViewerExporter`, the same steps the old
-  viewer shows). An unknown key is 404 and a missing one 400. The key is never turned into a path.
+  "run": {…}, "finished": {"status", "errored", "failure_reason"}}`, where `run` is the viewer's
+  run JSON (`ViewerExporter`, the same steps the old viewer shows) and `finished` how the run
+  ended (step 2: the page shows why an errored run ended). An unknown key is 404 and a missing one
+  400. The key is never turned into a path.
 
 ### `GET /api/rate-limits[?scenario=<id>&confirm_once=1]`
 
@@ -288,6 +291,26 @@ Step 2 adds the page serving (`AppPages`) and the jar resources; step 3 the work
 | 2 | the app shell, Results and Runs pages, `/` → app, CSP, JS tests, CI step | yes |
 | 3 | Live with the request check before a run (§5), Python and Java changes, tests | yes |
 | 4 | Compare, README and `CLAUDE.md` updates, `docs/uml.md` (new package) | yes |
+
+### Step 2 as built (24 Dec 2026)
+
+- **Files:** `frontend/app/`: `index.html`, `app.css` (the old pages' rules copied as they are,
+  plus the new ones), `main.mjs` (hash routes, theme), `dom.mjs`, `steps.mjs` (`buildRows` copied
+  unchanged from `live.html`), `diagram.mjs`, `format.mjs`, `results-model.mjs`, `runs-model.mjs`,
+  `route.mjs`, `api.mjs`, `pages/{results,runs,run}.mjs`. Live is still the old panel
+  (`/live.html`, the nav's "Live ↗") until step 3; Compare is step 4.
+- **Serving:** `web.AppPages` serves `/` and `/app/<file>` from the list Gradle writes into the jar
+  (`/frontend/app/FILES`; `test/` is left out) with the strict policy of §6
+  (`ApiResponse.security`); `ServeRouter` takes a route list (app pages, data API, then the panel).
+- **Tests:** `node --test "test/*.test.mjs"` in `frontend/app` (25 tests, CI job `frontend`):
+  `buildRows` gives the same rows as the copies inside `live.html` (all 8 fixture runs) and
+  `viewer.html` (the 4 finished attack runs); every module parses; no inline script or handler, no
+  eval, `innerHTML` only for the icon constants. The fixtures (`test/fixtures/*.json`) are
+  `/api/logs/run` of the 8 committed C++ fixture logs; `AppTestFixturesTest` keeps them equal to
+  the exporter. `AppPagesTest` checks the jar holds every app file byte for byte.
+- **Speed:** `/api/results` takes about 0.16 s locally (423 KB), so no `?set=` filter (owner: only
+  if the page is noticeably slow). The first `/api/logs` scans the logs in about 0.6 s; later ones
+  reread only changed files.
 
 Owner decisions (24 Dec 2026):
 

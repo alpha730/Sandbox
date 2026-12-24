@@ -84,8 +84,8 @@ public final class HttpServer implements AutoCloseable {
             if (!response.contentType().isEmpty()) {
                 out.set("Content-Type", response.contentType() + "; charset=utf-8");
             }
-            if (response.contentType().equals("text/html")) {  // the panel and viewer pages (C++ HttpServer)
-                out.set("Content-Security-Policy", PAGE_SECURITY);
+            if (response.contentType().equals("text/html")) {  // the panel and viewer pages (C++ HttpServer), or the web app's own policy
+                out.set("Content-Security-Policy", response.security().isEmpty() ? PAGE_SECURITY : response.security());
                 out.set("X-Frame-Options", "DENY");
             }
             if (response.stream() != null) {

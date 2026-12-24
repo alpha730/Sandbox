@@ -133,10 +133,13 @@ Two guards protect the shared budget:
 
 Then `sandbox report --logs logs/live` gives the tables.
 
-## Live control panel
+## Web app and live control panel
 
-The panel is the C++ project's page (`frontend/live.html`, unchanged), served by Java on
-127.0.0.1 only.
+`sandbox serve` (below) also serves the web app at http://127.0.0.1:8080/: the results with their
+Wilson intervals, C++ vs Java + Python, the parity evidence, and every logged run on this machine,
+replayed step by step (`docs/frontend-design.md`). The live control panel is the C++ project's page
+(`frontend/live.html`, unchanged) at http://127.0.0.1:8080/live.html, served by Java on 127.0.0.1
+only.
 - **Scripted runs** run in Java.
 - **Live and replay runs** are queued by Java and carried out by a Python **worker that you start
   in your own terminal**. The API key lives only in that process, never in Java or the page.
@@ -169,7 +172,7 @@ The panel is the C++ project's page (`frontend/live.html`, unchanged), served by
    PowerShell: `$env:SANDBOX_GATEWAY_TOKEN = Get-Content logs\.gateway-token` (and so on). Add
    `--no-live` to run replays only without reading a key. The worker checks the model list once,
    then waits for runs.
-4. Open http://127.0.0.1:8080/ and press **Run**. The timeline fills in as the run goes. Each
+4. Open http://127.0.0.1:8080/live.html and press **Run**. The timeline fills in as the run goes. Each
    finished run opens in the Agent Run Viewer from the history list.
 
 Stop the worker and the panel with Ctrl+C. Without a worker the panel still runs scripted runs,
