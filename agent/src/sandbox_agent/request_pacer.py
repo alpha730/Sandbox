@@ -1,18 +1,14 @@
 """How long to wait before the next request so it stays under every per-minute token limit (port of
 C++ RequestPacer): input tokens, total tokens (prompt + the expected completion), output tokens
 (Groq OTPM: max_tokens is reserved up front, as Groq does) and the server's own count
-(x-ratelimit-remaining-tokens and its reset time). Pure logic with explicit times."""
-from dataclasses import dataclass
-
+(x-ratelimit-remaining-tokens and its reset time). Pure logic with explicit times.
+Also the server's request count (RequestAllowance: x-ratelimit-*-requests), so a request is not sent
+when the per-day request limit has none left; that part is not in C++ (design §13, Phase 6)."""
 from .llm_config import LLMConfig
 from .llm_error import LLMError
+from .pacer_wait import PacerWait  # noqa: F401  (re-exported: callers import it from here)
+from .request_allowance import RequestAllowance
 from .token_window import TokenWindow
-
-
-@dataclass(frozen=True)
-class PacerWait:
-    delay_ms: int
-    reason: str
 
 
 class RequestPacer:
@@ -25,6 +21,7 @@ class RequestPacer:
         self._output = TokenWindow(config.output_tokens_per_minute)
         self._server_remaining = -1
         self._server_reset_at = 0.0
+        self.requests = RequestAllowance()
 
     def require_fits(self, input_tokens: int) -> None:
         if not self._input.fits(input_tokens):
@@ -47,6 +44,8 @@ class RequestPacer:
             consider(self._output.wait_ms(now, self.output_reserve), "output-token pacing")
         if self._server_remaining >= 0 and total > self._server_remaining and self._server_reset_at > now:
             consider(int((self._server_reset_at - now) * 1000) + 250, "the server's token count")
+        request_wait = self.requests.wait(now, 1, "the next request")
+        consider(request_wait.delay_ms, request_wait.reason)
         return best
 
     def record_server_tokens(self, now: float, remaining: int, reset_in_ms: int) -> None:

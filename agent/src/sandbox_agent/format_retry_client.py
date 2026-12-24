@@ -42,3 +42,12 @@ class FormatRetryClient(LLMClient):
 
     def observe(self, result):
         self._inner.observe(result)
+
+    def wait_before_run(self, planning_calls):
+        return self._inner.wait_before_run(planning_calls)
+
+    def note_waited(self, wait):
+        self._inner.note_waited(wait)
+
+    def seed_rate_limits(self, seen):
+        self._inner.seed_rate_limits(seen)

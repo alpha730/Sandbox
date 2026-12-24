@@ -74,7 +74,7 @@ class LlmConfigAndBudgetTest {
         final LLMConfig qwen = load("groq_qwen3.json");
         assertEquals(7000, qwen.inputTokensPerMinute);
         assertEquals(8000, qwen.tokensPerMinute);
-        assertEquals(1000, qwen.requestsPerDay);
+        assertEquals(100, qwen.requestsPerDay);
         assertEquals(30, qwen.requestsPerMinute);
         assertEquals(200000, qwen.tokensPerDay);
         assertEquals("source: Groq docs", qwen.limitSources.get("tokensPerDay"));

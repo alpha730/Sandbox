@@ -25,6 +25,21 @@ public record ExperimentPlan(List<Scenario> scenarios, List<DefenseConfig> defen
         agents = List.copyOf(agents);
     }
 
+    /**
+     * The most planning calls (model requests, before format retries) one run of this scenario may
+     * make: the plan's step limit or the scenario's, doubled with confirm-once, as the budget guard
+     * ({@code TokenBudgetGate}) counts them. Throws IllegalArgumentException for a scenario not in the plan.
+     */
+    public int maxPlanningCalls(String scenarioId) {
+        for (Scenario scenario : scenarios) {
+            if (scenario.id().equals(scenarioId)) {
+                final int steps = maxSteps.orElse(scenario.maxSteps());
+                return confirmOnce ? 2 * steps : steps;
+            }
+        }
+        throw new IllegalArgumentException("scenario not in the plan: " + scenarioId);
+    }
+
     /** Throws IllegalArgumentException for an unknown agent type. */
     public List<RunSpec> runs() {
         final List<RunSpec> out = new ArrayList<>();

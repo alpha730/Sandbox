@@ -2,7 +2,10 @@
 run ids and log names), finished runs are skipped (resume), and each run goes through the AgentLoop.
 A run the budget guard refuses (409 budget_refused) is retried after the wait the gateway names
 (until 00:05 UTC, as the C++ ExperimentRunner sleeps); busy and quiet_window are waited out the same
-way. Clock and sleep are injectable for tests."""
+way. Before a live run starts, the client is asked whether the provider's request count covers the
+run's worst case (`max_planning_calls` from /plans, plus format retries); if not, the driver waits
+until it does, and the wait is logged as a RateLimitWait when the run begins (not in C++: design
+§13, Phase 6). Clock and sleep are injectable for tests."""
 import time
 from dataclasses import dataclass, field
 
@@ -51,10 +54,12 @@ class ExperimentDriver:
             if plan_body.get(key) is not None:
                 start[key] = plan_body[key]
         start.update(start_fields)
+        client = self._client_factory(spec)
         for _ in range(self._max_waits):
+            self._wait_for_requests(spec, client)
             tracker = UsageTracker()
             try:
-                final = AgentLoop(self._gateway, self._client_factory(spec), tracker).run(start)
+                final = AgentLoop(self._gateway, client, tracker).run(start)
             except GatewayError as e:
                 if e.code not in _WAIT_CODES or e.retry_after_s is None:
                     raise
@@ -67,3 +72,14 @@ class ExperimentDriver:
                       + (f" ({o['failure_reason']})" if o.get("failure_reason") else ""))
             return RunSummary(spec["run_id"], outcome=o, requests=tracker.requests, tokens=tracker.usage.total_tokens)
         raise GatewayError(0, "gave_up", f"{spec['run_id']}: still refused after {self._max_waits} waits")
+
+    def _wait_for_requests(self, spec: dict, client) -> None:
+        calls = spec.get("max_planning_calls") or 0
+        for _ in range(self._max_waits):
+            wait = client.wait_before_run(calls)
+            if wait.delay_ms <= 0:
+                return
+            self._say(f"{spec['run_id']}: waiting {(wait.delay_ms + 999) // 1000} s for {wait.reason}.")
+            self._sleep(wait.delay_ms / 1000.0)
+            client.note_waited(wait)
+        raise GatewayError(0, "gave_up", f"{spec['run_id']}: the provider's request count never covered the run")

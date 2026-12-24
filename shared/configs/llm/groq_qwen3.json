@@ -13,7 +13,7 @@
   "timeoutMs": 60000,
   "maxTokens": 800,
   "requestsPerMinute": 30,
-  "requestsPerDay": 1000,
+  "requestsPerDay": 100,
   "inputTokensPerMinute": 7000,
   "tokensPerMinute": 8000,
   "outputTokensPerMinute": 1000,
@@ -21,7 +21,7 @@
   "limitSources": {
     "requestsPerMinute": "source: Groq docs",
     "tokensPerDay": "source: Groq docs",
-    "requestsPerDay": "x-ratelimit-limit-requests header, 2026-11-24 (matches Groq docs)",
+    "requestsPerDay": "x-ratelimit-limit-requests header: 100 on 2026-12-24 (every reply of the Phase 6 batch, 23-24 Dec; refills one request per 864 s, x-ratelimit-reset-requests = time until full); was 1000 on 2026-11-24 (then matching Groq docs)",
     "tokensPerMinute": "x-ratelimit-limit-tokens header, 2026-11-24 (matches Groq docs)",
     "inputTokensPerMinute": "429 response bodies (ITPM), 2026-11-24",
     "outputTokensPerMinute": "429 response bodies (OTPM: Limit 1000), first seen 2026-12-05"

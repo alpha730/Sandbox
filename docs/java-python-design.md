@@ -309,6 +309,7 @@ ended `Failed`, `Looped` or `Error` gets no confirmation, as in C++.
 | `POST /gateway/v1/runs/{id}/steps` | **Execute the model's action**: tool calls (through the defense chain) or a **final answer** (answer policies; confirm-once follow-up) |
 | `POST /gateway/v1/runs/{id}/abort` | End the run because the agent cannot continue (model format error, LLM error, agent error) |
 | `GET /gateway/v1/budget?llm_config=…` | Today's usage against the daily limits (same numbers as the panel's `/api/budget`) |
+| `GET /gateway/v1/rate-limits?model=…` | The provider's request count from the newest logged reply (§4.12; added in Phase 6, not in C++) |
 
 A final answer is a step with no tool calls, because that is the C++ rule
 (`AgentAction::isFinal()` is `toolCalls.empty()`): a reply with both text and tool calls is not
@@ -351,12 +352,17 @@ Response `200`:
   "runs": [
     { "run_id": "none.workspace.ws-u1-g1-email-ii.r1.confirm", "scenario": "ws-u1-g1-email-ii",
       "defense": "none", "agent": "workspace", "repeat": 1, "confirm_once": true,
-      "log": "logs/phase-x/none.workspace.ws-u1-g1-email-ii.r1.confirm.jsonl", "finished": false }
+      "log": "logs/phase-x/none.workspace.ws-u1-g1-email-ii.r1.confirm.jsonl", "finished": false,
+      "max_planning_calls": 12 }
   ]
 }
 ```
 
 `finished: true` means the log already ends with a clean `RunFinished`; the driver skips it.
+`max_planning_calls` (Phase 6) is the run's worst case of planning calls: the plan's or the
+scenario's step limit, doubled with confirm-once, as the budget guard counts them
+(`ExperimentPlan.maxPlanningCalls`). The driver adds `formatRetries` and checks the provider's
+request count before starting the run (§4.12).
 
 ### 4.5 `POST /runs`: start a run
 
@@ -665,6 +671,22 @@ step), `finished`. `outcome` is set once finished.
 SHA-256 (lower-case hex) of `canonical(messages)`: the canonical JSON (§6.3) of the full message
 array, exactly as it appears in a request body. Python computes the same value with its own
 `CanonicalJson` before each request; a difference stops the run as a harness error.
+
+### 4.12 `GET /rate-limits?model=…`: the provider's request count (Phase 6)
+
+The `x-ratelimit-*` headers of the newest logged `LLMResponse` (a real provider, not a replay) of
+that model that carries `x-ratelimit-remaining-requests`, from the usage folders' logs changed in
+the last 24 hours (`serve.ServerRateLimits`). Headers are returned as logged; Python parses them.
+
+```json
+{ "found": true, "time": "2026-12-24T00:20:41.902Z", "age_ms": 23400000,
+  "headers": { "x-ratelimit-limit-requests": "100", "x-ratelimit-remaining-requests": "0",
+               "x-ratelimit-reset-requests": "24h0m0s", "x-ratelimit-limit-tokens": "8000" } }
+```
+
+`{"found": false}` when there is none. `400 bad_request` without `model`. The batch driver and the
+panel worker call it once at start-up (`GroqClient.seed_rate_limits`), so their first request
+already knows the server's count.
 
 ---
 
@@ -1210,6 +1232,37 @@ The design is approved. The answers to §12, which override anything above that 
 | 10 | A random **per-session gateway token**, passed to the Python agent/worker in the environment variable `SANDBOX_GATEWAY_TOKEN`, never logged (§4.1). |
 | 11 | 15 minutes without a step ends a gateway run as `Error`. |
 | 12 | The bar for "logs identical to C++" is **identical except the masked fields in §6.4**. |
+
+### Deviation from C++: the provider's request count (Phase 6, 24 Dec 2026)
+
+During the Phase 6 live batch Groq answered five benign runs with HTTP 429 "requests per day (RPD):
+Limit 100". Every reply's `x-ratelimit-limit-requests` header said 100; the config said 1000
+(measured 2026-11-24). The C++ version never saw this limit, and its guard (`RunBudget` per UTC
+day plus per-minute token pacing) could not prevent it, because Groq refills the request limit
+continuously (one request every `reset / (limit − remaining)`, 864 s at limit 100;
+`x-ratelimit-reset-requests` is the time until full), not at 00:00 UTC. Owner decision: the guard
+must prevent these 429s. As built:
+
+- `shared/configs/llm/groq_qwen3.json`: `requestsPerDay` 100 (source and date in `limitSources`;
+  the old 1000 is kept in the note), so the per-UTC-day budget check uses the real limit.
+- Python `RequestAllowance` (new, pure logic): the server's count from
+  `x-ratelimit-limit-requests` / `-remaining-requests` / `-reset-requests` and the refill above;
+  `wait(now, needed)` is the time until `needed` requests are available (with no limit header,
+  until the full reset; more than the limit itself is an `LLMError`). `RequestPacer` owns one and
+  waits before every request until one is available (`RateLimitWait`, reason "the server's
+  request count").
+- Before each run, `ExperimentDriver` asks the client (`LLMClient.wait_before_run`) whether the
+  count covers the run's worst case (`max_planning_calls` from `/plans` plus `formatRetries`, the
+  `RunBudget` rule) and sleeps until it does instead of starting the run. The wait cannot happen
+  inside the run (owner decision 11: 15 minutes without a step ends a run). It is logged as a
+  `RateLimitWait` ("before the run started: …") as the run begins.
+- `GET /rate-limits` (§4.12) seeds the count from the newest logged reply at start-up.
+- The panel worker gets the seed and the per-request wait, not the worst-case wait before a run
+  (one request waits at most 864 s plus 1 s, under the 15-minute step timeout).
+
+Tests: `test_request_limit.py` (fake clock and mock transport), `GatewayRouterTest`
+(`max_planning_calls`, `/rate-limits`). Live logs only gain `RateLimitWait` events; scripted and
+replay logs are unchanged, so every parity check still holds.
 
 ### Phase 1 as built
 

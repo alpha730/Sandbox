@@ -42,7 +42,7 @@ def test_the_shipped_configs():
             LLMConfig.load_file(LLM / f).require_available()
     q = LLMConfig.load_file(LLM / "groq_qwen3.json")
     assert (q.input_tokens_per_minute, q.tokens_per_minute, q.requests_per_day, q.requests_per_minute, q.tokens_per_day) == \
-        (7000, 8000, 1000, 30, 200000)
+        (7000, 8000, 100, 30, 200000)
     assert (q.output_tokens_per_minute, q.max_tokens) == (1000, 800)
     assert q.limit_sources["tokensPerDay"] == "source: Groq docs"
     assert q.effective_min_delay_ms() == 2500

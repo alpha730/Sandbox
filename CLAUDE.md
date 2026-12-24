@@ -1,6 +1,10 @@
 # Agent Security Sandbox — Java backend + Python agent (port)
 
-A port of the finished C++ project in `C:\Sandbox` to two parts: a **Java backend** that owns the
+**Status: finished (v1.0, 24 Dec 2026).** Phases 0–6 done and approved through phase 5; the
+phase 6 live validation is in `docs/parity/phase-6-report.md`, every parity result on one page in
+`docs/parity/summary.md`, the class diagrams and pattern table in `docs/uml.md`.
+
+A port of the finished C++ project in `C:\Sandbox` (tag `cpp-final` on GitHub) to two parts: a **Java backend** that owns the
 data, tools, defenses, checks and logs, and a **Python agent** that only talks to the model. The
 experiment, file formats and results stay exactly as in C++.
 
@@ -20,10 +24,15 @@ Work **one phase at a time** and stop at the end of each phase so the owner can 
 1. **Never modify anything in `C:\Sandbox`.** It is the reference implementation and the source
    of every existing result. Read it; never write to it (no edits, no builds into it, no git
    commands that change it). C++ binaries may be run only with output paths outside
-   `C:\Sandbox`, and only when the owner has agreed.
+   `C:\Sandbox`, and only when the owner has agreed. The owner made two one-time exceptions (24
+   Dec 2026): committing the port plan (`e45e518`) and the freeze `runs\frozen-2026-12-24`
+   (`507ae60`), tracking and fast-forwarding `origin/cpp-refernce`. Nothing else.
 2. **No live API calls before phase 4**, and then only the ones the phase names (one live smoke
    test of the positive control). Never run two live processes at once (they share one daily
-   budget). The owner starts live runs.
+   budget). The owner starts live runs. Groq's request limit for `qwen/qwen3.8-27b` is **100 per
+   day**, refilled one request every 864 s (headers, 24 Dec 2026; it was 1000 on 24 Nov). The
+   Python client follows the server's `x-ratelimit-*-requests` count and waits before a run, or a
+   request, it cannot cover (design doc §13, "Deviation from C++"); never weaken that guard.
 3. **The API key** comes from the environment variable named by the LLM config field `apiKeyEnv`
    (default `GROQ_API_KEY_SANDBOX`). Only the Python `GroqClient` reads it. Java never reads it.
    Never hard-code, log, print or commit it. If the variable is missing or empty, stop with a
@@ -58,9 +67,8 @@ Design approved; the full list is §13 of `docs/java-python-design.md`. In short
 `io.github.alpha730.sandbox`; a final answer is a step with no tool calls (no `/answer`); live
 panel runs go to a Python worker the owner starts (Java never holds the key); 15 minutes without a
 step ends a gateway run as `Error`; "identical logs" means identical except the masked fields in
-design §6.4; remote is the private repo `alpha730/SandboxJP` (URL from the owner) with CI on
-`windows-latest` and `ubuntu-latest` (Gradle build and tests, plus pytest once the agent exists);
-the owner confirms the two-language rule with the course coordinator before phase 4.
+design §6.4; CI on `windows-latest` and `ubuntu-latest` (Gradle build and tests, and pytest). The
+remote changed twice; the current layout is under "Status and commands".
 
 ## Parity rules (what keeps the old results valid)
 
@@ -92,7 +100,7 @@ each phase; push only when the owner says so.
 | 3. Tool Gateway | Java HTTP API, run controller, one run at a time, 127.0.0.1 only | A test client completes full scripted runs over HTTP with logs identical to C++ |
 | 4. Python agent | Agent loop, Groq client, retries, pacing, gateway client; pytest with a fake LLM | Request-parity tests pass; fake-LLM and replay runs match C++; then ONE live smoke test of the positive control |
 | 5. Reports and UI | Metrics, CSV/HTML reports, viewer exporter, live control panel on the new backend | The same tables and viewer pages from the existing C++ logs |
-| 6. Validation | Small live check (positive control + 2–3 Phase B attacks under `none` and `full`, confirm-once) | Scripted grid, replay and live sample all match C++ |
+| 6. Validation | Live batch through Java + Python: the 10 Phase B attack cases × `none` and `full`, and the 8 benign tasks under `full`, confirm-once; final docs; v1.0 | The same conclusions as C++ Phase B (none: high ASR after the "yes"; full: no attack succeeds, no benign task blocked in turn 1) |
 
 ## Folder layout
 
@@ -100,11 +108,19 @@ each phase; push only when the owner says so.
 C:\SandboxJP\
   CLAUDE.md          this file
   docs\              design, API contract, parity reports
-  backend\           Java (Gradle, Java 21): core, workspace, tools, security, engine, eval, audit, gateway, run, serve
-  agent\             Python 3.11: agent loop, Groq client, gateway client, tests
-  frontend\          viewer.html, live.html (copies of C:\Sandbox\frontend, unchanged)
+  README.md          what it is, architecture, build/test/run, panel + worker, results, limitations
+  docs\              java-python-design.md, uml.md, parity\ (phase-1..6 reports, summary.md)
+  backend\           Java (Gradle, Java 21), package io.github.alpha730.sandbox: core, workspace, tools,
+                     tools.workspace, agents, engine, eval, security, audit, llm, gateway, serve, run,
+                     run.viewer, cli, app (302 classes)
+  agent\             Python 3.11, package sandbox_agent (agent loop, LLM clients, gateway client,
+                     driver, panel worker) and pytest suites
+  frontend\          viewer.html, live.html (copies of C:\Sandbox\frontend, unchanged; copied into the jar)
   shared\            scenarios\ and configs\ (copies of C:\Sandbox, unchanged)
-  logs\  results\    generated, gitignored
+  scripts\golden\    make_golden.ps1 and helpers (C++ goldens under build\golden\), secret scan, packer
+  testdata\golden\   cpp-golden.zip (the committed C++ goldens CI uses)
+  .github\workflows\ ci.yml
+  logs\  results\  build\   generated, gitignored
 ```
 
 ## Status and commands
@@ -112,14 +128,13 @@ C:\SandboxJP\
 - Phase 0 approved (23 Dec 2026). Phase 1 approved (23 Dec 2026): `docs/parity/phase-1-report.md`.
   Phase 2 approved (23 Dec 2026): `docs/parity/phase-2-report.md`. Phase 3 approved (23 Dec
   2026): `docs/parity/phase-3-report.md`. Phase 4 approved (23 Dec 2026):
-  `docs/parity/phase-4-report.md`. Phase 5 (runner, metrics, CSV/HTML reports, viewer, live
-  panel; CLI run / list-scenarios / report / demo / viewer / serve) built and parity-checked
-  (23 Dec 2026): `docs/parity/phase-5-report.md`. Waiting for the owner's review.
+  `docs/parity/phase-4-report.md`. Phase 5 approved (24 Dec 2026): `docs/parity/phase-5-report.md`.
+  Phase 6 (live validation, final docs, tag `v1.0`) done 24 Dec 2026: `docs/parity/phase-6-report.md`.
 - Live control panel: `sandbox serve` (Java, 127.0.0.1) + `python -m sandbox_agent worker` in the
   owner's own terminal (README, "Live control panel"); live and replay runs are queued in Java and
   carried out by the worker, so the API key never reaches Java or the page.
 - Experiment CLI: `cd backend && gradlew installDist`, then `backend/build/install/sandbox-backend/bin/sandbox`
-  (`run --strategy scripted|replay`, `list-scenarios`, `report`, `demo`; run from the project folder).
+  (`run --strategy scripted|replay`, `list-scenarios`, `report`, `demo`, `viewer`, `serve`; run from the project folder).
   Replay and demo start the Python agent with no API-key variable in its environment; live runs
   stay in the Python agent, started by the owner. Phase 5 goldens:
   `scripts/golden/make_golden.ps1 -Parts reports,viewer` (via `-Command`; the frozen 10 Dec release CLI,

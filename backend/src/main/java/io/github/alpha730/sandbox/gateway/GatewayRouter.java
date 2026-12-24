@@ -21,6 +21,7 @@ import io.github.alpha730.sandbox.serve.BudgetMonitor;
 import io.github.alpha730.sandbox.serve.LiveRunGuard;
 import io.github.alpha730.sandbox.serve.RecentApiActivity;
 import io.github.alpha730.sandbox.serve.RunController;
+import io.github.alpha730.sandbox.serve.ServerRateLimits;
 
 import java.io.IOException;
 import java.net.URLDecoder;
@@ -110,6 +111,10 @@ public final class GatewayRouter implements ApiHandler {
         if (parts.equals(List.of("budget"))) {
             requireMethod(method, "GET");
             return ApiResponse.json(200, budget(request.query().get("llm_config")));
+        }
+        if (parts.equals(List.of("rate-limits"))) {
+            requireMethod(method, "GET");
+            return ApiResponse.json(200, rateLimits(request.query().get("model")));
         }
         if (parts.equals(List.of("runs"))) {
             requireMethod(method, "POST");
@@ -261,10 +266,19 @@ public final class GatewayRouter implements ApiHandler {
             r.put("confirm_once", s.confirmOnce());
             r.put("log", GatewayPaths.display(config.root(), s.logFile()));
             r.put("finished", RunLogs.isFinished(s.logFile()));
+            r.put("max_planning_calls", plan.maxPlanningCalls(s.scenarioId()));
         }
         final ObjectNode out = Json.object();
         out.set("runs", list);
         return out;
+    }
+
+    /** {@code GET /rate-limits?model=...}: the provider's request count from the newest logged reply (design §4.12). */
+    private JsonNode rateLimits(String model) {
+        if (model == null || model.isEmpty()) {
+            throw GatewayError.badRequest("model: required (query parameter)");
+        }
+        return ServerRateLimits.response(config.usageDirs(), model, config.clock().get());
     }
 
     private JsonNode budget(String llmConfig) {

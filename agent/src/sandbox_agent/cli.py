@@ -54,6 +54,18 @@ def _parser():
     return p
 
 
+def _seed_request_count(groq, gateway, model: str) -> None:
+    """Start the client's request pacing from the newest logged reply, so a batch does not open with a 429."""
+    seen = gateway.rate_limits(model)
+    groq.seed_rate_limits(seen)
+    if seen.get("found"):
+        h = seen.get("headers", {})
+        print(f"request count: {h.get('x-ratelimit-remaining-requests')} of {h.get('x-ratelimit-limit-requests', '?')} left "
+              f"{int(seen.get('age_ms', 0)) // 1000} s ago (newest logged reply)")
+    else:
+        print("request count: no logged reply in the last day")
+
+
 def _worker(args) -> int:
     from .panel_worker import PanelWorker
     root = Path(args.root)
@@ -66,6 +78,7 @@ def _worker(args) -> int:
             groq = GroqClient(config)
             check = groq.require_model_available()  # once, as the C++ panel checks the model list
             print(f"model check: {check['model']} is available")
+            _seed_request_count(groq, gateway, config.model)
             live = FormatRetryClient(groq, config.format_retries)
         except (ConfigError, LLMError) as e:
             print(f"live runs off: {e}")
@@ -98,6 +111,7 @@ def main(argv=None) -> int:
             groq = GroqClient(config)
             check = groq.require_model_available()  # once per batch, as the C++ CLI
             print(f"model check: {check['model']} is available ({len(check['available_models'])} models listed)")
+            _seed_request_count(groq, gateway, config.model)
             start_fields.update({"model": config.model, "llm_config": args.llm_config})
             client = FormatRetryClient(groq, config.format_retries)
 

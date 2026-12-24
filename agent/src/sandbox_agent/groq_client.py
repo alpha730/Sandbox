@@ -9,7 +9,9 @@ the project that reads the API key or talks to api.groq.com.
   configured. The body sent is the canonical JSON of the request (byte-identical to C++ body.dump()).
 - Every HTTP attempt is published as an LLMRequest / LLMResponse pair, exactly as C++ publishes them,
   and every wait as a RateLimitWait.
-- Requests are paced (RequestPacer, RateLimiter); a 429 is handled by RetryPolicy (Retry-After,
+- Requests are paced (RequestPacer, RateLimiter), including by the server's request count
+  (x-ratelimit-*-requests): before a run (wait_before_run, the run's worst case) and before every
+  request, so the per-day request limit is waited for instead of answered with a 429; a 429 is handled by RetryPolicy (Retry-After,
   backoff, never retried when it names a daily limit or the request is too large); an HTTP 400
   tool_use_failed raises ModelFormatError (FormatRetryClient decides whether to resend)."""
 import logging
@@ -52,6 +54,7 @@ class GroqClient(LLMClient):
         self._limiter = RateLimiter(config.effective_min_delay_ms(), clock, sleep)
         self._pacer = RequestPacer(config)
         self._chars_per_token = 3.0
+        self._waited = []  # waits before the next run, logged when it begins
 
     def __repr__(self):
         return f"GroqClient(model={self._config.model!r}, key from ${self._config.api_key_env})"
@@ -96,6 +99,33 @@ class GroqClient(LLMClient):
             raise LLMError(f"could not fetch the model list from {self._config.models_url}: {problem}")
         ModelList.require_listed(self._config.model, ids)
         return check
+
+    # ---------------------------------------------------------------- the server's request count
+
+    def seed_rate_limits(self, seen: dict) -> None:
+        if seen and seen.get("found"):
+            age_s = max(0, int(seen.get("age_ms", 0))) / 1000.0
+            self._record_request_count(self._clock() - age_s, seen.get("headers") or {})
+
+    def wait_before_run(self, planning_calls: int):
+        needed = planning_calls + self._config.format_retries  # the budget guard's worst case (RunBudget)
+        return self._pacer.requests.wait(self._clock(), needed, "this run")
+
+    def note_waited(self, wait) -> None:
+        if wait.delay_ms > 0:
+            self._waited.append(wait)
+
+    def begin_run(self, start_response: dict) -> None:
+        for wait in self._waited:
+            self._publish_wait(wait.delay_ms, "before the run started: " + wait.reason)
+        self._waited = []
+
+    def _record_request_count(self, at: float, headers: dict) -> None:
+        if "x-ratelimit-remaining-requests" not in headers:
+            return
+        reset = RetryPolicy.parse_duration(headers.get("x-ratelimit-reset-requests", "")) or 0
+        self._pacer.requests.record(at, _atoll(headers.get("x-ratelimit-limit-requests", "0")),
+                                    _atoll(headers["x-ratelimit-remaining-requests"]), int(reset))
 
     # ---------------------------------------------------------------- request loop
 
@@ -172,6 +202,7 @@ class GroqClient(LLMClient):
         if "x-ratelimit-remaining-tokens" in headers:
             reset = RetryPolicy.parse_duration(headers["x-ratelimit-reset-tokens"]) if "x-ratelimit-reset-tokens" in headers else None
             self._pacer.record_server_tokens(now, _atoll(headers["x-ratelimit-remaining-tokens"]), reset or 0)
+        self._record_request_count(now, headers)
         if reply["status"] != 200:
             return
         parsed = self._parse_or_none(reply["body"])

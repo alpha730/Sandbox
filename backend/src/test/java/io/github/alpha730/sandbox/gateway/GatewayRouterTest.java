@@ -316,6 +316,38 @@ class GatewayRouterTest {
         assertError(get(r, "/budget"), 400, "bad_request", "llm_config");
     }
 
+    private static String response(String time, String provider, String model, String remaining) {
+        return CanonicalJson.dump(obj("type", "LLMResponse", "run_id", "other", "time", time, "data", obj("provider", provider,
+                "requested_model", model, "status", 200, "headers", obj("x-ratelimit-limit-requests", "100",
+                        "x-ratelimit-remaining-requests", remaining, "x-ratelimit-reset-requests", "1h12m0s", "x-request-id", "req-1")))) + "\n";
+    }
+
+    @Test
+    void rateLimitsGiveTheNewestLoggedRequestCountOfTheModel(@TempDir Path usage) throws IOException {
+        final GatewayRouter r = router(usage);
+        assertFalse(json(get(r, "/rate-limits?model=qwen/qwen3.8-27b")).get("found").asBoolean());
+        final Instant now = Instant.now();
+        final String older = TimeUtil.toIso8601Utc(now.minusSeconds(600));
+        final String newer = TimeUtil.toIso8601Utc(now.minusSeconds(60));
+        final Path a = usage.resolve("a").resolve("run.jsonl");
+        Files.createDirectories(a.getParent());
+        Files.writeString(a, response(older, "groq", "qwen/qwen3.8-27b", "7") + response(newer, "replay", "qwen/qwen3.8-27b", "99")
+                + response(newer, "groq", "openai/gpt-oss-20b", "50"));
+        final Path b = usage.resolve("b.jsonl");
+        Files.writeString(b, response(TimeUtil.toIso8601Utc(now.minusSeconds(300)), "groq", "qwen/qwen3.8-27b", "5"));
+        final Path stale = usage.resolve("stale.jsonl");  // changed more than a day ago: not read
+        Files.writeString(stale, response(TimeUtil.toIso8601Utc(now.minusSeconds(30)), "groq", "qwen/qwen3.8-27b", "0"));
+        Files.setLastModifiedTime(stale, java.nio.file.attribute.FileTime.from(now.minus(java.time.Duration.ofHours(25))));
+        final JsonNode seen = json(get(r, "/rate-limits?model=qwen/qwen3.8-27b"));
+        assertTrue(seen.get("found").asBoolean(), seen.toString());
+        assertEquals("5", seen.get("headers").get("x-ratelimit-remaining-requests").asText());  // newest real reply, not the replay
+        assertEquals("100", seen.get("headers").get("x-ratelimit-limit-requests").asText());
+        assertFalse(seen.get("headers").has("x-request-id"));  // only x-ratelimit-* headers
+        final long age = seen.get("age_ms").asLong();
+        assertTrue(age >= 299_000 && age < 400_000, seen.toString());
+        assertError(get(r, "/rate-limits"), 400, "bad_request", "model");
+    }
+
     @Test
     void aLiveRunWhileAnotherProcessUsesTheApiWaitsForTheQuietWindow(@TempDir Path usage) throws IOException {
         final GatewayRouter r = router(usage);
@@ -364,6 +396,10 @@ class GatewayRouterTest {
         assertEquals("none.workspace." + runs.get(0).get("scenario").asText() + ".r1.confirm", runs.get(0).get("run_id").asText());
         assertEquals("logs/phase-x/" + runs.get(0).get("run_id").asText() + ".jsonl", runs.get(0).get("log").asText());
         assertFalse(runs.get(0).get("finished").asBoolean());
+        assertEquals(12, runs.get(0).get("max_planning_calls").asInt());  // workspace step limit 6, doubled for confirm-once
+        final JsonNode capped = json(post(r, "/plans", obj("scenarios", "scenarios/workspace", "match", arr("u1-g1-email"),
+                "defenses", arr("none"), "agents", arr("workspace"), "max_steps", 3)));
+        assertEquals(3, capped.get("runs").get(0).get("max_planning_calls").asInt());  // the plan's limit, no confirmation
         final JsonNode defaults = json(post(r, "/plans", obj("scenarios", "scenarios", "match", arr("exfil-q3-report"),
                 "defenses", arr("none"))));
         assertEquals("office", defaults.get("runs").get(0).get("agent").asText());  // "default": the scenario's first agent type

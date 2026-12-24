@@ -80,5 +80,9 @@ class GatewayClient:
         query = urllib.parse.urlencode({"wait_s": wait_s, "live": "1" if live else "0", "model": model})
         return self._send("GET", "/panel/next?" + query).get("job")
 
+    def rate_limits(self, model: str) -> dict:
+        """The provider's x-ratelimit-* headers from the newest logged reply for `model` (found, headers, age_ms)."""
+        return self._send("GET", "/rate-limits?model=" + urllib.parse.quote(model, safe="/"))
+
     def budget(self, llm_config: str) -> dict:
         return self._send("GET", "/budget?llm_config=" + urllib.parse.quote(llm_config, safe="/"))
