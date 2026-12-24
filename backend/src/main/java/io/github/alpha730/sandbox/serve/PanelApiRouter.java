@@ -37,7 +37,7 @@ public final class PanelApiRouter implements ApiHandler {
     private final ServeCatalog catalog;
     private final PanelController runs;
     private final RunHistory history;
-    private final int port;
+    private final LocalRequestCheck check;
     private final String livePage;
     private final Duration staleClaim;
     private BudgetMonitor budget;
@@ -46,7 +46,7 @@ public final class PanelApiRouter implements ApiHandler {
         this.catalog = catalog;
         this.runs = runs;
         this.history = history;
-        this.port = port;
+        this.check = new LocalRequestCheck(port);
         this.livePage = livePage;
         this.staleClaim = staleClaim;
     }
@@ -80,19 +80,11 @@ public final class PanelApiRouter implements ApiHandler {
     }
 
     boolean hostAllowed(String host) {
-        if (host.isEmpty()) {
-            return true;  // HTTP/1.0 clients; the socket is bound to 127.0.0.1 anyway
-        }
-        final String p = ":" + port;
-        return host.equals("127.0.0.1" + p) || host.equals("localhost" + p) || host.equals("127.0.0.1") || host.equals("localhost");
+        return check.hostAllowed(host);
     }
 
     boolean originAllowed(String origin) {
-        if (origin.isEmpty()) {
-            return true;  // not a browser cross-site request (curl, same-origin GET)
-        }
-        final String p = ":" + port;
-        return origin.equals("http://127.0.0.1" + p) || origin.equals("http://localhost" + p);
+        return check.originAllowed(origin);
     }
 
     private ApiResponse route(ApiRequest request) {

@@ -1264,6 +1264,16 @@ Tests: `test_request_limit.py` (fake clock and mock transport), `GatewayRouterTe
 (`max_planning_calls`, `/rate-limits`). Live logs only gain `RateLimitWait` events; scripted and
 replay logs are unchanged, so every parity check still holds.
 
+### Web app (24 Dec 2026)
+
+After v1.0 the owner approved a new web app on the same 127.0.0.1 server (results dashboard, run
+explorer, live, compare), designed in `docs/frontend-design.md`. Its security rules are §6 there,
+including one known limit the owner chose to keep: `POST /api/runs` (the panel's start button) needs
+no token, so another program on this computer can start panel runs within the budget guard, the quiet
+window and the worker's request check; it never sees the key or the token. The gateway
+(`/gateway/v1/*`) keeps requiring the token. The old pages (`frontend/viewer.html`,
+`frontend/live.html`) stay unchanged.
+
 ### Phase 1 as built
 
 Done 23 Dec 2026; results, accepted differences and the classes added beyond the class map in

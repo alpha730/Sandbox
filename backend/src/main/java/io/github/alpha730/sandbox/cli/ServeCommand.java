@@ -12,6 +12,10 @@ import io.github.alpha730.sandbox.serve.RunHistory;
 import io.github.alpha730.sandbox.serve.ServeCatalog;
 import io.github.alpha730.sandbox.serve.ServeRouter;
 import io.github.alpha730.sandbox.run.UsageDirs;
+import io.github.alpha730.sandbox.web.DataApiRouter;
+import io.github.alpha730.sandbox.web.LogSource;
+import io.github.alpha730.sandbox.web.ResultsCatalog;
+import io.github.alpha730.sandbox.web.RunIndex;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -30,11 +34,15 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * {@code serve [--port 8080] [--llm-config shared/configs/llm/groq_qwen3.json | --no-live] [--usage-dir logs]...
  * [--extra-usage-dir <dir>]... [--no-extra-usage-dir] [--log-dir logs/ui] [--scenarios shared/scenarios/workspace]
- * [--configs shared/configs] [--replay <log folder>...] [--token-file logs/.gateway-token] [--step-delay-ms 1200]}:
+ * [--configs shared/configs] [--replay <log folder>...] [--token-file logs/.gateway-token] [--step-delay-ms 1200]
+ * [--results docs/results] [--evidence docs/parity/evidence.json] [--runs-dir logs]... [--cpp-runs-dir C:\\Sandbox\\logs]...
+ * [--no-cpp-runs]}:
  * the live control panel (the unchanged C++ frontend/live.html) and the Tool Gateway on one
  * 127.0.0.1 server. Scripted runs run here; live and replay runs are queued for the Python worker
  * ({@code python -m sandbox_agent worker}), which the owner starts in their own terminal with the
- * session token (written to the token file, never printed) and, for live runs, the API key.
+ * session token (written to the token file, never printed) and, for live runs, the API key. The
+ * web app's read-only data API (docs/frontend-design.md §4) is served too: the committed result
+ * sets, the parity evidence and every logged run of the --runs-dir and --cpp-runs-dir folders.
  */
 final class ServeCommand {
 
@@ -73,7 +81,12 @@ final class ServeCommand {
         final RunHistory history = new RunHistory();
         final PanelController panel = new PanelController(catalog, history, slot, gateway,
                 new PanelController.Setup(root, logDir, delay, llm, Duration.ofSeconds(45)));
-        handler.set(new ServeRouter(gateway, new PanelApiRouter(catalog, panel, history, http.port(), livePage(), config.agentTimeout())));
+        final DataApiRouter data = new DataApiRouter(new DataApiRouter.Setup(
+                new ResultsCatalog(Path.of(args.get("--results", root.resolve("docs/results").toString()))),
+                Path.of(args.get("--evidence", root.resolve("docs/parity/evidence.json").toString())),
+                new RunIndex(runSources(args, root), root), catalog.scenarios(), panel::config, config::usageDirs, config.clock()), http.port());
+        handler.set(new ServeRouter(gateway, new PanelApiRouter(catalog, panel, history, http.port(), livePage(), config.agentTimeout()),
+                data, DataApiRouter::serves));
         final CountDownLatch stop = new CountDownLatch(1);
         Runtime.getRuntime().addShutdownHook(new Thread(stop::countDown));
         http.start();
@@ -86,6 +99,7 @@ final class ServeCommand {
             out.println("  live mode: " + (llm.isPresent() ? "on while a worker with the API key is connected (" + llm.get()
                     + ", budget guard and 2-minute quiet check)" : "off: started with --no-live"));
             out.println("  budget and quiet window read: " + usage.read());
+            out.println("  run logs for the web app: " + data.runSourcesText());
             out.flush();
             stop.await();
         } finally {
@@ -111,6 +125,27 @@ final class ServeCommand {
         for (Path p : candidates) {
             if (Files.exists(p)) {
                 out.add(p);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The Runs page's log folders: --runs-dir (this project's; default logs/), then --cpp-runs-dir
+     * (the C++ project's, read only; default C:\\Sandbox\\logs if it exists), none with --no-cpp-runs.
+     */
+    static List<LogSource> runSources(Args args, Path root) {
+        final List<LogSource> out = new ArrayList<>();
+        final List<String> own = args.all("--runs-dir");
+        (own.isEmpty() ? List.of(root.resolve("logs").toString()) : own).forEach(d -> out.add(LogSource.of("jp", Path.of(d))));
+        if (!args.has("--no-cpp-runs")) {
+            final List<String> cpp = args.all("--cpp-runs-dir");
+            if (cpp.isEmpty()) {
+                if (Files.isDirectory(UsageDirs.DEFAULT_EXTRA)) {
+                    out.add(LogSource.of("cpp", UsageDirs.DEFAULT_EXTRA));
+                }
+            } else {
+                cpp.forEach(d -> out.add(LogSource.of("cpp", Path.of(d))));
             }
         }
         return out;

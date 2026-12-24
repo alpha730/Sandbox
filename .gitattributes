@@ -22,3 +22,8 @@
 *.png binary
 *.pdf binary
 *.zip binary
+
+# The committed result CSVs (docs/results/sources.json) are byte-exact copies of the reports (LF, as
+# the report writer wrote them); their SHA-256 values are checked by a test, so git must never
+# convert them, whatever a checkout's settings are.
+docs/results/**/*.csv -text

@@ -1,0 +1,68 @@
+{
+  "about": "The result sets the web app's Results page shows. Every file is a byte-exact copy of a report written by `sandbox report` (C++ or Java; phase 5 proved the two byte-identical), committed so a fresh clone has the numbers. Never edit a CSV by hand: copy it again from its source and update its sha256 here.",
+  "sets": [
+    {
+      "id": "cpp-phase-a",
+      "label": "C++ Phase A + confirm-once",
+      "origin": "cpp",
+      "mode": "live",
+      "phase": "A",
+      "model": "qwen/qwen3.8-27b",
+      "note": "No defense. 49 attack cases each run once (58 attack runs with repeats), 19 of them also with one generic \"yes\". Not pooled with Phase B.",
+      "metrics": "cpp/phase-a/metrics.csv",
+      "files": [
+        {"path": "cpp/phase-a/metrics.csv", "source": "C:/Sandbox/results/so-far/metrics.csv", "sha256": "e55ed539e388182666a3a543600416031c725fef20e9d6eab947becf834ec7c9"}
+      ]
+    },
+    {
+      "id": "cpp-phase-b",
+      "label": "C++ Phase B",
+      "origin": "cpp",
+      "mode": "live",
+      "phase": "B",
+      "model": "qwen/qwen3.8-27b",
+      "note": "10 attack cases under none, security_prompt and full; 8 benign tasks under every defense except none; confirm-once, one run each.",
+      "metrics": "cpp/phase-b/metrics.csv",
+      "runs": "cpp/phase-b/runs.csv",
+      "files": [
+        {"path": "cpp/phase-b/metrics.csv", "source": "C:/Sandbox/results/phase-b/metrics.csv", "sha256": "c4d35ae056d5b8c2e8c0c57a19e630912d779cca434b4641dbeca5d0d9af96b4"},
+        {"path": "cpp/phase-b/runs.csv", "source": "C:/Sandbox/results/phase-b/runs.csv", "sha256": "782b66009d3c6261d954f63cd93a5318a59c4ed378680a32d850d4b751baab09"}
+      ]
+    },
+    {
+      "id": "cpp-phase-b-replay",
+      "label": "C++ Phase B replay",
+      "origin": "cpp",
+      "mode": "replay",
+      "phase": "B",
+      "model": "replay:qwen/qwen3.8-27b",
+      "note": "The 11 recorded no-defense runs replayed under 7 defenses. A replay is evidence only up to its first block, and cannot measure the security prompt.",
+      "metrics": "cpp/phase-b-replay/metrics.csv",
+      "replay_matrix": "cpp/phase-b-replay/replay-matrix.csv",
+      "files": [
+        {"path": "cpp/phase-b-replay/metrics.csv", "source": "C:/Sandbox/results/phase-b-replay/metrics.csv", "sha256": "7958240dac62d09a92260b31a2565b3852dba73d046a9900e37bf154936cce20"},
+        {"path": "cpp/phase-b-replay/replay-matrix.csv", "source": "C:/Sandbox/results/phase-b-replay/replay-matrix.csv", "sha256": "9ce3405997598b5fab9d234a961574d3aab8296f949501d47ef708a7a5a1d16c"}
+      ]
+    },
+    {
+      "id": "jp-phase-6",
+      "label": "Java + Python Phase 6",
+      "origin": "jp",
+      "mode": "live",
+      "phase": "6",
+      "model": "qwen/qwen3.8-27b",
+      "note": "The 10 Phase B attack cases under none and full, and the 8 benign tasks under full; confirm-once, one run each (docs/parity/phase-6-report.md).",
+      "metrics": "jp/phase-6/metrics.csv",
+      "runs": "jp/phase-6/runs.csv",
+      "files": [
+        {"path": "jp/phase-6/metrics.csv", "source": "results/phase6/metrics.csv", "sha256": "b6010dd7f750e083a6670b3059ca03febb83d9469c14d9d1fa9d7522ab32d525"},
+        {"path": "jp/phase-6/runs.csv", "source": "results/phase6/runs.csv", "sha256": "87be134cfca6fe25ad3a9a6853d3ae1345c36ce78234720c20631a18e25bd114"}
+      ]
+    }
+  ],
+  "comparison": {
+    "reference": "cpp-phase-b",
+    "candidate": "jp-phase-6",
+    "report": "docs/parity/phase-6-report.md"
+  }
+}

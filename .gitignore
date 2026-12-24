@@ -1,6 +1,8 @@
 # Generated experiment output (never committed)
 logs/
 results/
+# ...except the committed result sets the web app shows (docs/results/sources.json)
+!docs/results/
 
 # Java / Gradle build output
 build/
@@ -9,6 +11,8 @@ backend/build/
 backend/.gradle/
 out/
 *.class
+# The editor's Java support compiles into backend/bin/ (Gradle uses backend/build/)
+backend/bin/
 
 # Python build output and environments
 __pycache__/

@@ -13,7 +13,7 @@ import java.util.Set;
  */
 public final class Args {
 
-    private static final Set<String> SWITCHES = Set.of("--confirm-once", "--no-live", "--no-extra-usage-dir");
+    private static final Set<String> SWITCHES = Set.of("--confirm-once", "--no-live", "--no-extra-usage-dir", "--no-cpp-runs");
 
     public final String command;
     private final Map<String, List<String>> values = new HashMap<>();

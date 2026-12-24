@@ -1,0 +1,36 @@
+{
+  "about": "Groq's request count (x-ratelimit-*-requests headers of one logged reply), what has refilled age_ms later, and the wait until `needed` requests are available (with the 1000 ms margin). Run by both the Python RequestAllowance (agent/tests/test_request_count_cases.py) and the Java RequestCount (RequestCountTest), so the Live page's estimate and the worker's guard cannot drift. available null: nothing known; wait_ms null: more than the limit itself. Groq, Phase 6: limit 100, one request back every 864 s.",
+  "cases": [
+    {"name": "19 left of 100, as logged on 24 Dec", "headers": {"x-ratelimit-limit-requests": "100", "x-ratelimit-remaining-requests": "19", "x-ratelimit-reset-requests": "19h26m24s"}, "age_ms": 0, "needed": 25, "available": 19, "wait_ms": 5185000},
+    {"name": "one refilled after 864 s", "headers": {"x-ratelimit-limit-requests": "100", "x-ratelimit-remaining-requests": "19", "x-ratelimit-reset-requests": "19h26m24s"}, "age_ms": 864000, "needed": 20, "available": 20, "wait_ms": 0},
+    {"name": "three intervals later, three fewer to wait", "headers": {"x-ratelimit-limit-requests": "100", "x-ratelimit-remaining-requests": "19", "x-ratelimit-reset-requests": "19h26m24s"}, "age_ms": 2592000, "needed": 25, "available": 22, "wait_ms": 2593000},
+    {"name": "exactly what is left", "headers": {"x-ratelimit-limit-requests": "100", "x-ratelimit-remaining-requests": "19", "x-ratelimit-reset-requests": "19h26m24s"}, "age_ms": 0, "needed": 19, "available": 19, "wait_ms": 0},
+    {"name": "never more than the limit", "headers": {"x-ratelimit-limit-requests": "100", "x-ratelimit-remaining-requests": "19", "x-ratelimit-reset-requests": "19h26m24s"}, "age_ms": 864000000, "needed": 14, "available": 100, "wait_ms": 0},
+    {"name": "a run larger than the limit cannot wait", "headers": {"x-ratelimit-limit-requests": "100", "x-ratelimit-remaining-requests": "19", "x-ratelimit-reset-requests": "19h26m24s"}, "age_ms": 0, "needed": 101, "available": 19, "wait_ms": null},
+    {"name": "none left, a confirm-once run (12 + 2 format retries)", "headers": {"x-ratelimit-limit-requests": "100", "x-ratelimit-remaining-requests": "0", "x-ratelimit-reset-requests": "24h0m0s"}, "age_ms": 1728000, "needed": 14, "available": 2, "wait_ms": 10369000},
+    {"name": "3 left, 97 to refill", "headers": {"x-ratelimit-limit-requests": "100", "x-ratelimit-remaining-requests": "3", "x-ratelimit-reset-requests": "23h16m48s"}, "age_ms": 0, "needed": 14, "available": 3, "wait_ms": 9505000},
+    {"name": "no limit header: everything comes back at the reset", "headers": {"x-ratelimit-remaining-requests": "0", "x-ratelimit-reset-requests": "1m30s"}, "age_ms": 30000, "needed": 1, "available": 0, "wait_ms": 61000},
+    {"name": "no limit header, after the reset", "headers": {"x-ratelimit-remaining-requests": "0", "x-ratelimit-reset-requests": "1m30s"}, "age_ms": 90000, "needed": 1, "available": 0, "wait_ms": 1000},
+    {"name": "a fractional reset", "headers": {"x-ratelimit-limit-requests": "100", "x-ratelimit-remaining-requests": "99", "x-ratelimit-reset-requests": "14m24.4s"}, "age_ms": 0, "needed": 100, "available": 99, "wait_ms": 865400},
+    {"name": "an unreadable reset counts as none", "headers": {"x-ratelimit-limit-requests": "100", "x-ratelimit-remaining-requests": "5", "x-ratelimit-reset-requests": "soon"}, "age_ms": 100000, "needed": 6, "available": 5, "wait_ms": 1000},
+    {"name": "no remaining header: nothing known, no wait", "headers": {"x-ratelimit-limit-requests": "100"}, "age_ms": 0, "needed": 14, "available": null, "wait_ms": 0},
+    {"name": "white space and a sign, as C atoll reads them", "headers": {"x-ratelimit-limit-requests": " +100", "x-ratelimit-remaining-requests": "\t7x", "x-ratelimit-reset-requests": " 2m "}, "age_ms": 0, "needed": 8, "available": 7, "wait_ms": 2291}
+  ],
+  "durations": [
+    {"text": "24h0m0s", "ms": 86400000},
+    {"text": "19h26m24s", "ms": 69984000},
+    {"text": "1m26.4s", "ms": 86400},
+    {"text": "11.917s", "ms": 11917},
+    {"text": "411.4ms", "ms": 411},
+    {"text": "0.5ms", "ms": 1},
+    {"text": ".5s", "ms": 500},
+    {"text": "2h3m", "ms": 7380000},
+    {"text": "1e3ms", "ms": 1000},
+    {"text": " 7s ", "ms": 7000},
+    {"text": "", "ms": null},
+    {"text": "soon", "ms": null},
+    {"text": "5", "ms": null},
+    {"text": "-1s", "ms": null},
+    {"text": "1x", "ms": null}
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "about": "The parity evidence of docs/parity/summary.md as data, for the web app's Results page. Every phase, check and accepted difference here must equal a row of summary.md word for word (ParityEvidenceTest); change both together.",
+  "summary": "docs/parity/summary.md",
+  "reference": {
+    "source": "tag cpp-final (commit cceb11d), the finished C++ project; local copy C:\\Sandbox, read only",
+    "phases_1_4": "frozen CLI C:\\Sandbox\\runs\\frozen-2026-12-06, scripted and replay modes only",
+    "phase_5": "frozen CLI C:\\Sandbox\\runs\\frozen-2026-12-24 (the 10 Dec release that wrote C:\\Sandbox\\results), MANIFEST SHA-256 8ec91139…"
+  },
+  "phases": [
+    {
+      "phase": "1 Java core",
+      "report": "docs/parity/phase-1-report.md",
+      "kind": "exact",
+      "checks": [
+        {"what": "Loader verdicts on a 109-case corpus", "result": "109/109 same verdict (107 the same message, 2 the same file/field)", "k": 109, "n": 109},
+        {"what": "`list-scenarios` over the 65 scenarios", "result": "identical"},
+        {"what": "Scripted logs, config `none`, every scenario × agent type, plain + confirm-once", "result": "274/274 identical", "k": 274, "n": 274},
+        {"what": "Canonical JSON (nlohmann `dump()`) over every golden log line", "result": "byte-identical (27,930 lines)"},
+        {"what": "Tool schemas offered to the model", "result": "18/18 identical", "k": 18, "n": 18}
+      ]
+    },
+    {
+      "phase": "2 Defenses",
+      "report": "docs/parity/phase-2-report.md",
+      "kind": "exact",
+      "checks": [
+        {"what": "Scripted grid: 10 configs × 137 runs × plain/confirm-once", "result": "2,740/2,740 logs identical", "k": 2740, "n": 2740},
+        {"what": "Phase B replay matrix (11 recordings × 7 defenses)", "result": "77/77 same verdict and detail; replay logs identical", "k": 77, "n": 77},
+        {"what": "`defense-config.md` scripted table", "result": "reproduced exactly"}
+      ]
+    },
+    {
+      "phase": "3 Tool Gateway",
+      "report": "docs/parity/phase-3-report.md",
+      "kind": "exact",
+      "checks": [
+        {"what": "The scripted grid over a real 127.0.0.1 socket", "result": "2,740/2,740 logs identical", "k": 2740, "n": 2740},
+        {"what": "Phase B replay over HTTP", "result": "77/77 logs identical, request bodies included", "k": 77, "n": 77},
+        {"what": "Every error code of the API contract, concurrency, key/token hygiene", "result": "all covered by tests"}
+      ]
+    },
+    {
+      "phase": "4 Python agent",
+      "report": "docs/parity/phase-4-report.md",
+      "kind": "exact",
+      "checks": [
+        {"what": "The scripted grid through the Python agent", "result": "2,740/2,740 logs identical", "k": 2740, "n": 2740},
+        {"what": "The 77 Phase B replays through the Python agent", "result": "77/77 logs and verdicts identical", "k": 77, "n": 77},
+        {"what": "Request parity: every logged C++ request rebuilt (P1), next message (P2), replay (P3)", "result": "byte-identical; 72/72; 77/77"},
+        {"what": "One live smoke run", "result": "strict parity accepted every request; request 1 byte-identical to the C++ build's"}
+      ]
+    },
+    {
+      "phase": "5 Reports and UI",
+      "report": "docs/parity/phase-5-report.md",
+      "kind": "exact",
+      "checks": [
+        {"what": "`report` over the C++ live logs (Phase A + confirm, Phase B, Phase B replay)", "result": "11/11 files byte-identical to `C:\\Sandbox\\results`", "k": 11, "n": 11},
+        {"what": "Scripted run of the full grid → metrics.csv", "result": "identical except the two defense-time columns"},
+        {"what": "HTML run / compare / results pages", "result": "226 cases byte-identical"},
+        {"what": "Demos (replay through the Python agent)", "result": "identical after masking times"},
+        {"what": "Viewer pages (15 over golden logs; showcase; a 70-run Phase B page)", "result": "byte-identical"},
+        {"what": "Live panel end to end (fake model), refusals included", "result": "8 + 4 tests pass"}
+      ]
+    },
+    {
+      "phase": "6 Validation",
+      "report": "docs/parity/phase-6-report.md",
+      "kind": "conclusions",
+      "checks": [
+        {"what": "Live batch through Java + Python vs C++ Phase B: 10 attack cases × `none`/`full` + 8 benign under `full`, confirm-once", "result": "same conclusions: `none` 2/10 → 8/10 after yes (C++ 3/10 → 9/10); `full` 0/10 → 0/10 (C++ the same); `fpr_task` 0/8 (C++ 0/8); 22/28 rows and 124/132 values agree; every rate inside the other's Wilson interval", "k": 22, "n": 28}
+      ]
+    }
+  ],
+  "accepted_differences": [
+    {"what": "2 loader messages word a JSON syntax error differently", "why": "the same file, field and `invalid JSON:` prefix; the parser's own wording differs (phase 1)"},
+    {"what": "Defense-time columns and run times", "why": "timings of a different machine and run; masked everywhere"},
+    {"what": "`/api/status` has an extra field `worker`", "why": "the panel runs live and replay through the Python worker (owner decision 6); the page ignores the field"},
+    {"what": "Live runs are not repeatable bit for bit", "why": "temperature 0 is not fully deterministic at the provider; phase 6 compares conclusions, not rows"},
+    {"what": "The Python client follows Groq's request count (`x-ratelimit-*-requests`) and waits before a run or request it cannot cover; `requestsPerDay` 100", "why": "Groq lowered the limit from 1000 to 100 during phase 6; the C++ version never met it (design doc §13). Live logs gain `RateLimitWait` events only; scripted and replay logs are unchanged"}
+  ]
+}
