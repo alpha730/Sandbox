@@ -7,6 +7,7 @@ test('pages from the hash', () => {
   assert.deepEqual(parseHash('#/results'), {page: 'results', query: ''});
   assert.deepEqual(parseHash('#/runs?defense=full'), {page: 'runs', query: 'defense=full'});
   assert.deepEqual(parseHash('#/nowhere'), {page: 'results', query: ''});
+  assert.deepEqual(parseHash('#/live'), {page: 'live', query: ''});
 });
 
 test('a run key survives the round trip, slashes and colons included', () => {

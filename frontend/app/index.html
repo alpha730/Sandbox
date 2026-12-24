@@ -4,14 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Agent security sandbox</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="/app/app.css">
 <script type="module" src="/app/main.mjs"></script>
 <!--
   The web app of the Java + Python agent security sandbox (docs/frontend-design.md), served by
   `sandbox serve` on 127.0.0.1 only. Plain HTML, CSS and JavaScript modules: no framework, no build
   step, no inline script (Content-Security-Policy script-src 'self'). Every value from the server is
-  inserted as text, never as markup. The gateway token and the API key never reach this page.
+  inserted as text, never as markup. The gateway token and the API key never reach this page. The
+  Geist fonts (Google Fonts, as in the old pages) are added by main.mjs, so a slow or missing
+  internet connection never holds the page back: it shows in a system font until they arrive.
 -->
 </head>
 <body><div class="wrap">
@@ -20,7 +21,7 @@
 <nav aria-label="Pages">
 <a href="#/results" data-page="results">Results</a>
 <a href="#/runs" data-page="runs">Runs</a>
-<a href="/live.html" title="The live control panel (the old page, until the app’s own Live page)">Live ↗</a>
+<a href="#/live" data-page="live">Live</a>
 </nav>
 <button class="pill mono" id="theme" type="button" aria-label="Colour theme">theme: auto</button>
 </header>

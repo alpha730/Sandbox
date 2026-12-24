@@ -135,19 +135,26 @@ Then `sandbox report --logs logs/live` gives the tables.
 
 ## Web app and live control panel
 
-`sandbox serve` (below) also serves the web app at http://127.0.0.1:8080/: the results with their
-Wilson intervals, C++ vs Java + Python, the parity evidence, and every logged run on this machine,
-replayed step by step (`docs/frontend-design.md`). The live control panel is the C++ project's page
-(`frontend/live.html`, unchanged) at http://127.0.0.1:8080/live.html, served by Java on 127.0.0.1
-only.
+`sandbox serve` serves the web app at http://127.0.0.1:8080/ (`docs/frontend-design.md`):
+- **Results:** the before/after results with their Wilson intervals, C++ vs Java + Python, and the
+  parity evidence.
+- **Runs:** every logged run on this machine, replayed step by step.
+- **Live:** start a run and watch it step by step.
+
+The C++ project's control panel (`frontend/live.html`, unchanged) is still at
+http://127.0.0.1:8080/live.html. Everything is served by Java on 127.0.0.1 only.
 - **Scripted runs** run in Java.
 - **Live and replay runs** are queued by Java and carried out by a Python **worker that you start
   in your own terminal**. The API key lives only in that process, never in Java or the page.
 - **Guards:** one run at a time; live runs are refused by the daily budget guard and while another
   process used the API in the last 2 minutes.
+- **Request limit:** before a live run starts, the worker checks Groq's request count against the
+  run's worst case. If the count cannot cover it yet, the run waits before it starts, never
+  between its requests. The Live page shows "waiting for Groq's request limit (~N min)" with a
+  **Cancel** button; a cancelled run never starts and writes no log.
 
 1. Build once (above).
-2. Terminal 1, from the project folder, start the panel:
+2. Terminal 1, from the project folder, start the server:
 
    ```
    backend\build\install\sandbox-backend\bin\sandbox serve --port 8080
@@ -160,6 +167,8 @@ only.
      here or in `C:\Sandbox`).
    - `--log-dir logs/ui`: where the panel's run logs go.
    - `--no-extra-usage-dir`: do not count `C:\Sandbox\logs` in the budget.
+   - `--runs-dir`, `--cpp-runs-dir`, `--no-cpp-runs`: the log folders the Runs page lists (default
+     `logs` and `C:\Sandbox\logs`).
 3. Terminal 2 (your own, with the key for live runs), start the worker:
 
    ```
@@ -172,11 +181,12 @@ only.
    PowerShell: `$env:SANDBOX_GATEWAY_TOKEN = Get-Content logs\.gateway-token` (and so on). Add
    `--no-live` to run replays only without reading a key. The worker checks the model list once,
    then waits for runs.
-4. Open http://127.0.0.1:8080/live.html and press **Run**. The timeline fills in as the run goes. Each
-   finished run opens in the Agent Run Viewer from the history list.
+4. Open http://127.0.0.1:8080/#/live and press **Run**. The timeline fills in as the run goes. The
+   status bar shows the worker, today's token budget, Groq's request count (an estimate) and the
+   quiet window. Each finished run opens in the Runs page from the list below the timeline.
 
-Stop the worker and the panel with Ctrl+C. Without a worker the panel still runs scripted runs,
-and says why live and replay runs are off.
+Stop the worker and the server with Ctrl+C. Without a worker, scripted runs still work, and the
+page says why live and replay runs are off.
 
 ## Results
 

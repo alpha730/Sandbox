@@ -15,3 +15,12 @@ export async function getJson(path, keep = false) {
   if (keep) { cache.set(path, p); p.catch(() => cache.delete(path)); }
   return p;
 }
+
+/** POSTs JSON to the panel API (the browser adds this page's Origin, which the server checks). */
+export async function postJson(path, body) {
+  const res = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  let out = null;
+  try { out = await res.json(); } catch (e) { out = {error: 'unexpected answer from the server (HTTP ' + res.status + ')'}; }
+  if (!res.ok) throw new Error(out && out.error ? out.error : 'HTTP ' + res.status);
+  return out;
+}

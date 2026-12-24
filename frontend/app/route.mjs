@@ -1,4 +1,4 @@
-// Hash routes (pure): #/results, #/runs[?filters], #/runs/<key>[?filters of the list it came from].
+// Hash routes (pure): #/results, #/runs[?filters], #/runs/<key>[?filters of the list it came from], #/live.
 
 export function parseHash(hash) {
   const raw = String(hash || '').replace(/^#/, '');
@@ -11,6 +11,7 @@ export function parseHash(hash) {
     return {page: 'run', key, query};
   }
   if (parts[0] === 'runs') return {page: 'runs', query};
+  if (parts[0] === 'live') return {page: 'live', query};
   return {page: 'results', query};
 }
 

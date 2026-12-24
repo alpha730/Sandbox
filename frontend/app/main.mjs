@@ -5,11 +5,19 @@ import {parseHash} from './route.mjs';
 import {renderResults} from './pages/results.mjs';
 import {renderRuns} from './pages/runs.mjs';
 import {renderRun} from './pages/run.mjs';
+import {renderLive} from './pages/live.mjs';
+
+// The fonts of the old pages, added here rather than in index.html: a stylesheet in the page holds
+// module scripts back until it loads, and offline Google Fonts takes about 20 s to fail.
+const fonts = document.createElement('link');
+fonts.rel = 'stylesheet';
+fonts.href = 'https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap';
+document.head.append(fonts);
 
 const ui = makeHelpers(domH);
 const {h} = ui;
 const view = document.getElementById('view');
-const TITLES = {results: 'Results', runs: 'Runs', run: 'Run'};
+const TITLES = {results: 'Results', runs: 'Runs', run: 'Run', live: 'Live'};
 let current = null;
 
 async function route() {
@@ -24,6 +32,7 @@ async function route() {
   try {
     if (r.page === 'results') await renderResults(view, ui);
     else if (r.page === 'runs') await renderRuns(view, ui, r.query, signal);
+    else if (r.page === 'live') await renderLive(view, ui, signal);
     else await renderRun(view, ui, r.key, r.query, signal);
   } catch (err) {
     if (!signal.aborted) view.replaceChildren(h('section', 'card sec', h('div', 'body', h('p', 'alert', 'Cannot load this page: ' + err.message))));

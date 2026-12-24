@@ -19,6 +19,7 @@ test('index.html has no inline script, style or handler and says Java + Python',
   assert.doesNotMatch(html, /\sstyle=/);
   assert.doesNotMatch(html, /\son[a-z]+=/i);
   assert.match(html, /<footer class="foot">Java \+ Python/);
+  assert.doesNotMatch(html, /fonts\.googleapis/);  // added by main.mjs: an outside stylesheet here would hold the scripts back
 });
 
 test('no eval, no string-built functions, innerHTML only for the icon constants', () => {

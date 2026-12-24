@@ -19,6 +19,7 @@ import io.github.alpha730.sandbox.gateway.PanelAttachment;
 import io.github.alpha730.sandbox.gateway.PanelBridge;
 import io.github.alpha730.sandbox.gateway.StartRunRequest;
 import io.github.alpha730.sandbox.llm.LLMConfig;
+import io.github.alpha730.sandbox.run.ExperimentPlan;
 import io.github.alpha730.sandbox.run.ReplayCatalog;
 import io.github.alpha730.sandbox.run.RunLauncher;
 import io.github.alpha730.sandbox.run.RunSpec;
@@ -46,6 +47,9 @@ import java.util.function.Supplier;
  * with the session token and carries the job out through the gateway, so the API key stays in the
  * worker and never reaches Java or the page.</li>
  * </ul>
+ * A live job carries the run's worst case of planning calls ({@code max_planning_calls}); the worker
+ * waits before starting it until Groq's request count covers that, reporting the wait
+ * ({@link #waiting}), which the page shows with a Cancel button (docs/frontend-design.md §5).
  * Either way the run's audit events feed an SseEventStream, which is the page's live timeline.
  */
 public final class PanelController implements PanelBridge {
@@ -67,8 +71,9 @@ public final class PanelController implements PanelBridge {
         SseEventStream stream;
         ObjectNode jobStart;        // worker modes: the start request the worker must send
         ReplayCatalog.Recorded recording;
-        String phase = "queued";    // queued -> claimed -> running (worker modes); running (scripted)
-        Instant claimedAt;
+        String phase = "queued";    // queued -> claimed [-> waiting] -> running (worker modes); running (scripted)
+        Instant claimedAt;          // when the worker took the job, or last reported its wait
+        int maxPlanningCalls;       // a live job: the run's worst case of planning calls (ExperimentPlan rule)
 
         Active(String id, PanelRunRequest request, Scenario scenario, DefenseConfig defense, Path log) {
             this.id = id;
@@ -190,11 +195,14 @@ public final class PanelController implements PanelBridge {
             }
             run = active;
             run.signals.requestStop();
-            if (!run.phase.equals("queued")) {
+            if (run.phase.equals("running")) {
                 run.stream.status("stopping after the current step");
                 return;
             }
-            active = null;  // still in the queue: no worker took it, so it simply ends
+            // Not started yet: still in the queue, or taken by the worker (perhaps waiting for Groq's
+            // request limit, docs/frontend-design.md §5). It simply ends; no log is written. The
+            // worker's next report gets "cancelled", and a start of this job is refused.
+            active = null;
         }
         end(run, "stopped", NullNode.getInstance(), ControlledStrategy.STOPPED);
         slot.release(id);
@@ -237,6 +245,8 @@ public final class PanelController implements PanelBridge {
                 throw new PanelError(409, refusal.get().message());
             }
             run.model = llm.model;
+            run.maxPlanningCalls = new ExperimentPlan(List.of(run.scenario), List.of(run.defense), List.of(req.agent()), 1, req.confirmOnce(),
+                    Optional.empty(), Path.of("")).maxPlanningCalls(run.scenario.id());
             start.put("strategy", "llm");
             start.put("model", llm.model);
             start.put("llm_config", setup.llmConfig().get());
@@ -332,6 +342,7 @@ public final class PanelController implements PanelBridge {
             job.put("id", active.id);
             job.put("mode", active.request.mode());
             job.set("start", active.jobStart.deepCopy());
+            job.put("max_planning_calls", active.maxPlanningCalls);  // the worker checks the request count before it starts (§5)
             return Optional.of(job);
         } finally {
             workerPolls--;
@@ -341,8 +352,8 @@ public final class PanelController implements PanelBridge {
 
     @Override
     public synchronized PanelAttachment claim(String jobId, StartRunRequest req, String runId) {
-        if (active == null || !active.id.equals(jobId) || !active.phase.equals("claimed")) {
-            throw new GatewayError(409, "panel_job", "panel_job: " + jobId + " is not a job this worker took");
+        if (active == null || !active.id.equals(jobId) || !(active.phase.equals("claimed") || active.phase.equals("waiting"))) {
+            throw new GatewayError(409, "panel_job", "panel_job: " + jobId + " is not a job this worker took (or it was cancelled)");
         }
         final JsonNode s = active.jobStart;
         final boolean same = runId.equals(jobId) && req.scenario().equals(s.get("scenario").textValue())
@@ -354,6 +365,12 @@ public final class PanelController implements PanelBridge {
             throw new GatewayError(409, "panel_job", "panel_job: the start request differs from the job " + jobId);
         }
         final Active run = active;
+        if (run.phase.equals("waiting")) {
+            final ObjectNode d = Json.object();
+            d.put("wait_ms", 0);
+            d.put("reason", "");
+            run.channel.append("wait", d);  // the wait is over: the page hides its notice
+        }
         run.phase = "running";
         run.stream.status("running");
         return new PanelAttachment(List.of(run.stream), run.signals, delayOf(run.request), Optional.ofNullable(run.recording),
@@ -373,6 +390,45 @@ public final class PanelController implements PanelBridge {
         failure(run, error.getMessage());
         slot.release(jobId);
         end(run, "error", NullNode.getInstance(), error.getMessage());
+    }
+
+    @Override
+    public boolean waiting(String jobId, long waitMs, String reason) {
+        synchronized (this) {
+            if (active == null || !active.id.equals(jobId) || !(active.phase.equals("claimed") || active.phase.equals("waiting"))) {
+                return true;  // stopped from the page, expired, or another job: the worker drops it
+            }
+            active.phase = "waiting";
+            active.claimedAt = clock.get();  // a report keeps the claim alive (expireStaleClaim)
+            final ObjectNode d = Json.object();
+            d.put("wait_ms", waitMs);
+            d.put("reason", reason);
+            active.channel.append("wait", d);
+            active.stream.status(waitText(waitMs, reason));
+            return false;
+        }
+    }
+
+    /** "waiting for Groq's request limit (~15 min): <reason>". */
+    static String waitText(long waitMs, String reason) {
+        final long minutes = Math.max(1, (waitMs + 59_999) / 60_000);
+        return "waiting for Groq's request limit (~" + minutes + " min)" + (reason.isEmpty() ? "" : ": " + reason);
+    }
+
+    @Override
+    public void refused(String jobId, String message) {
+        final Active run;
+        synchronized (this) {
+            if (active == null || !active.id.equals(jobId) || !(active.phase.equals("claimed") || active.phase.equals("waiting"))) {
+                return;
+            }
+            run = active;
+            active = null;
+        }
+        final String why = "the Python worker cannot run it: " + message;
+        failure(run, why);
+        slot.release(jobId);
+        end(run, "error", NullNode.getInstance(), why);
     }
 
     private void finished(Active run, GatewayRun g) {
@@ -432,14 +488,17 @@ public final class PanelController implements PanelBridge {
     public void expireStaleClaim(Duration timeout) {
         final Active run;
         synchronized (this) {
-            if (active == null || !active.phase.equals("claimed") || Duration.between(active.claimedAt, clock.get()).compareTo(timeout) < 0) {
+            if (active == null || !(active.phase.equals("claimed") || active.phase.equals("waiting"))
+                    || Duration.between(active.claimedAt, clock.get()).compareTo(timeout) < 0) {
                 return;
             }
             run = active;
             active = null;
         }
-        failure(run, "the Python worker took the run but did not start it");
+        final String why = run.phase.equals("waiting") ? "the Python worker stopped reporting while it waited for Groq's request limit"
+                : "the Python worker took the run but did not start it";
+        failure(run, why);
         slot.release(run.id);
-        end(run, "error", NullNode.getInstance(), "the Python worker took the run but did not start it");
+        end(run, "error", NullNode.getInstance(), why);
     }
 }

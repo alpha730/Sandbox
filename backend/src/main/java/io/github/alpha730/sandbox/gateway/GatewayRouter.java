@@ -124,6 +124,10 @@ public final class GatewayRouter implements ApiHandler {
             requireMethod(method, "GET");
             return panelNext(request);
         }
+        if (parts.size() == 4 && parts.get(0).equals("panel") && parts.get(1).equals("jobs")) {
+            requireMethod(method, "POST");
+            return panelJob(parts.get(2), parts.get(3), body(request));
+        }
         if (parts.size() >= 2 && parts.get(0).equals("runs") && parts.size() <= 3) {
             final GatewayRun run = run(parts.get(1));
             final String action = parts.size() == 3 ? parts.get(2) : "";
@@ -322,6 +326,47 @@ public final class GatewayRouter implements ApiHandler {
             out.set("job", job.get());
         } else {
             out.putNull("job");
+        }
+        return ApiResponse.json(200, out);
+    }
+
+    /**
+     * {@code POST /panel/jobs/{id}/waiting {"wait_ms", "reason"}} -> {"cancelled"}: the worker waits for
+     * the provider's request count before starting a taken job; {@code POST /panel/jobs/{id}/refused
+     * {"message"}}: it cannot run the job (docs/frontend-design.md §5).
+     */
+    private ApiResponse panelJob(String jobId, String action, JsonNode raw) {
+        final PanelBridge bridge = panel;
+        if (bridge == null) {
+            throw new GatewayError(404, "not_found", "this gateway serves no control panel");
+        }
+        final JsonField b = new JsonField(raw, "");
+        KeyLeakGuard.check("the worker's report", io.github.alpha730.sandbox.core.CanonicalJson.dump(raw));
+        final ObjectNode out = io.github.alpha730.sandbox.core.Json.object();
+        switch (action) {
+            case "waiting" -> {
+                final long waitMs = Fields.read(() -> {
+                    b.requireObject();
+                    b.allowOnly(List.of("wait_ms", "reason"));
+                    final long v = b.at("wait_ms").asInt();
+                    if (v < 0) {
+                        b.at("wait_ms").fail("must be 0 or more");
+                    }
+                    return v;
+                });
+                final String reason = Fields.read(() -> b.at("reason").asString());
+                out.put("cancelled", bridge.waiting(jobId, waitMs, reason));
+            }
+            case "refused" -> {
+                final String message = Fields.read(() -> {
+                    b.requireObject();
+                    b.allowOnly(List.of("message"));
+                    return b.at("message").asNonEmptyString();
+                });
+                bridge.refused(jobId, message);
+                out.put("ended", true);
+            }
+            default -> throw new GatewayError(404, "not_found", "no such endpoint: /panel/jobs/" + jobId + "/" + action);
         }
         return ApiResponse.json(200, out);
     }

@@ -1,8 +1,9 @@
 # Design: the web app (Java + Python frontend)
 
 Status: **plan approved by the owner on 24 Dec 2026**, with their four decisions and one change
-(§9). Step 1 (this document and the read-only API) is built and approved; step 2 (the app shell,
-Results and Runs, `/` → the app) is built; steps 3–4 follow, each stopping for review.
+(§9). Steps 1 (this document and the read-only API) and 2 (the app shell, Results and Runs, `/` →
+the app) are built and approved; step 3 (Live, with the request check before a run) is built; step
+4 follows. Each step stops for review.
 
 One web app, served by `sandbox serve` on 127.0.0.1, replaces using `viewer.html` and `live.html`
 separately. Both old pages stay **unchanged**: they are parity outputs (phase 5), `viewer.html` is
@@ -45,7 +46,7 @@ shared modules of the app, unchanged in behaviour; the old pages keep their own 
 
 | Path | Serves |
 |---|---|
-| `/` | the app (`frontend/app/index.html`; since step 2) |
+| `/` | the app (`frontend/app/index.html`; since step 2); `#/live` its Live page (step 3) |
 | `/live.html` | the old panel, unchanged |
 | `/app/<file>` | the app's own files (a fixed list built into the jar; anything else is 404) |
 | `/api/*` | the existing panel API (unchanged) and the read-only API of §4 |
@@ -212,7 +213,7 @@ several times. The batch driver already checks the worst case before it starts a
    API during the run still never causes a 429. The budget guard and the quiet window still run in
    Java before a live job is queued.
 
-New gateway endpoints for this: `POST /gateway/v1/panel/jobs/{id}/waiting` and
+New gateway endpoints for this (built in step 3): `POST /gateway/v1/panel/jobs/{id}/waiting` and
 `POST /gateway/v1/panel/jobs/{id}/refused {"message"}` (the job cannot run; Java ends it as `error`
 with that message). Both need the token and refuse an Origin header, like every gateway route.
 
@@ -311,6 +312,47 @@ Step 2 adds the page serving (`AppPages`) and the jar resources; step 3 the work
 - **Speed:** `/api/results` takes about 0.16 s locally (423 KB), so no `?set=` filter (owner: only
   if the page is noticeably slow). The first `/api/logs` scans the logs in about 0.6 s; later ones
   reread only changed files.
+
+### Step 3 as built (24 Dec 2026)
+
+- **Page:** `pages/live.mjs` (and `live-model.mjs`, its pure texts) at `#/live`, the nav's Live.
+  - It has the old panel's controls, timeline, step list and history, on the panel API
+    unchanged.
+  - Status tiles: the worker (`/api/status`), today's token budget and the quiet window
+    (`/api/budget`), and Groq's request count for the selected scenario (`/api/rate-limits`,
+    an estimate).
+  - The stream's new `wait` event shows "waiting for Groq's request limit (~N min)" with Cancel
+    (the Stop of `/api/runs/{id}/stop`). A `wait` with 0 ms, sent when the run starts, hides it.
+- **Java:**
+  - A live job carries `max_planning_calls` beside its `start` (the start request refuses unknown
+    fields).
+  - `PanelBridge.waiting` / `refused` and the routes `POST /gateway/v1/panel/jobs/{id}/waiting`
+    and `/refused`: token, no Origin, fields checked, key-like text refused.
+  - `PanelController` has a `waiting` phase. Each report refreshes the claim: a worker that stops
+    reporting loses the job 15 minutes after its last report.
+  - Stop on a job that has not started ends it at once (`stopped`, no log, slot free). The next
+    report answers `cancelled`, and a start of that job gets 409 `panel_job`.
+- **Python:**
+  - Before a live job `PanelWorker` reads the newest count from the logs (`/rate-limits`). It
+    then waits with `wait_before_run(max_planning_calls)`, reporting every 10 s at most
+    (`report_s`).
+  - It drops a cancelled job and refuses one larger than the limit (`/refused`). It hands the
+    whole wait to `note_waited`, so the run's log begins with a `RateLimitWait` ("before the run
+    started: …").
+  - Replay jobs never wait.
+- **Tests:**
+  - `test_panel_worker.py` (7, the real `GroqClient` on a fake clock): the run starts only once
+    the count covers it, with reports every 10 s and a shrinking wait. It also covers cancel,
+    refusal, a covered run, refill before the job, replay, and a refusal the panel no longer takes.
+  - `test_panel.py` (+2, the real Java server and worker): a wait, then the run, with the wait in
+    the log; Cancel during the wait (no log, the worker drops the job).
+  - `PanelRequestWaitTest` (6, a fake clock): the job's `max_planning_calls`; reports keep the
+    claim past 15 minutes, silence loses it; Stop; refusal; the route checks; the wait text.
+  - Node: `live-model.test.mjs` (6).
+- **Fonts:** `main.mjs` adds the Google Fonts stylesheet instead of `index.html`. A stylesheet in
+  the page holds the module scripts back until it loads, and an unreachable Google Fonts took
+  about 20 s to fail, which kept the page at "loading…" for that long. The old pages still load it
+  in their head (they are unchanged).
 
 Owner decisions (24 Dec 2026):
 

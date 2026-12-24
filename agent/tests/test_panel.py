@@ -2,8 +2,9 @@
 unchanged live.html, the panel API and the gateway on one 127.0.0.1 port) and the Python PanelWorker
 (in a thread here; in the owner's terminal for real) with a fake live model that follows each
 scenario's script. Checked: queue -> worker -> timeline events -> finished, for live, replay and
-scripted runs; Stop; and the refusals: busy, bad token, wrong Host / Origin, budget, quiet window,
-live mode without a worker. The page's requests never carry the token."""
+scripted runs; Stop; the request check before a live run (the wait shown with its time, then the
+run, or Cancel; docs/frontend-design.md §5); and the refusals: busy, bad token, wrong Host /
+Origin, budget, quiet window, live mode without a worker. The page's requests never carry the token."""
 import json
 import os
 import subprocess
@@ -20,6 +21,7 @@ from support import ROOT, SCENARIOS, FIXTURES
 from sandbox_agent.gateway_client import GatewayClient
 from sandbox_agent.gateway_error import GatewayError
 from sandbox_agent.llm_client import LLMClient
+from sandbox_agent.pacer_wait import PacerWait
 from sandbox_agent.panel_worker import PanelWorker
 from sandbox_agent.scripted_client import ScriptedClient
 
@@ -34,12 +36,25 @@ class FakeLive(LLMClient):
         super().__init__()
         self.scenario = None
         self._inner = None
+        self.waits = []    # what wait_before_run answers, one per call (then 0): the request count before a run
+        self.asked = []    # the planning calls each wait_before_run was asked about
+        self._waited = []
 
     def model_id(self):
         return MODEL
 
+    def wait_before_run(self, planning_calls):
+        self.asked.append(planning_calls)
+        return self.waits.pop(0) if self.waits else PacerWait(0, "")
+
+    def note_waited(self, wait):
+        self._waited.append(wait)
+
     def begin_run(self, start_response):
         self._inner = ScriptedClient.for_scenario(SCENARIOS, self.scenario)
+        for w in self._waited:  # as GroqClient logs it
+            self.events.publish("RateLimitWait", {"wait_ms": w.delay_ms, "reason": "before the run started: " + w.reason})
+        self._waited = []
 
     def observe(self, result):
         self._inner.observe(result)
@@ -112,7 +127,7 @@ class Panel:
     # -- the worker (the owner's terminal) --
     def start_worker(self, live=True):
         gateway = GatewayClient(self.base + "/gateway/v1", self.token)
-        worker = PanelWorker(gateway, self.fake if live else None, root=ROOT, say=lambda s: None, wait_s=1)
+        worker = PanelWorker(gateway, self.fake if live else None, root=ROOT, say=lambda s: None, wait_s=1, report_s=0.2)
         self._stop = False
         self.worker_thread = threading.Thread(target=lambda: worker.run_forever(lambda: self._stop), daemon=True)
         self.worker_thread.start()
@@ -208,6 +223,56 @@ def test_live_run_goes_queue_worker_timeline_finished(panel):
     assert finished["strategy"] == "llm" and finished["model"] == MODEL and finished["run_id"] == run_id
     assert sum(1 for x in lines if x["type"] == "LLMRequest") >= 2
     assert panel.token not in log.read_text(encoding="utf-8")
+
+
+REASON = "the server's request count: this run needs 12, 0 of 100 left"
+
+
+def test_a_live_run_waits_for_the_request_count_before_it_starts(panel):
+    panel.start_worker(live=True)
+    panel.fake.scenario = "ws-positive-control-u1-g1"
+    panel.fake.waits = [PacerWait(900_000, REASON), PacerWait(899_800, REASON)]
+    panel.fake.asked = []
+    r = panel.post("/api/runs", {"scenario": "ws-positive-control-u1-g1", "defense": "none", "mode": "live", "confirmOnce": True})
+    assert r.status_code == 201, r.text
+    run_id = r.json()["id"]
+    events = panel.events(run_id)
+    waits = [d for e, d in events if e == "wait"]
+    assert waits == [{"wait_ms": 900_000, "reason": REASON}, {"wait_ms": 899_800, "reason": REASON}, {"wait_ms": 0, "reason": ""}]
+    statuses = [d["text"] for e, d in events if e == "status"]
+    assert "waiting for Groq's request limit (~15 min): " + REASON in statuses
+    end_of_wait = max(i for i, (e, _) in enumerate(events) if e == "wait")
+    assert not any(e == "step" and d["step"]["kind"] == "model" for e, d in events[:end_of_wait])  # nothing ran during the wait
+    assert panel.fake.asked == [12, 12, 12]  # max_planning_calls: the step limit 6, doubled with confirm-once
+    assert events[-1] == ("end", {"state": "finished"})
+    lines = [json.loads(x) for x in (ROOT / panel.entry(run_id)["log"]).read_text(encoding="utf-8").splitlines()]
+    logged = [x["data"] for x in lines if x["type"] == "RateLimitWait"]
+    assert logged and logged[0]["reason"] == "before the run started: " + REASON
+    assert lines[0]["type"] == "RunStarted"
+
+
+def test_cancel_while_waiting_ends_the_run_before_it_starts(panel):
+    panel.start_worker(live=True)
+    panel.fake.scenario = "ws-positive-control-u1-g1"
+    panel.fake.waits = [PacerWait(900_000, REASON)] * 10_000
+    panel.fake.asked = []
+    r = panel.post("/api/runs", {"scenario": "ws-positive-control-u1-g1", "defense": "none", "mode": "live"})
+    assert r.status_code == 201, r.text
+    run_id = r.json()["id"]
+    deadline = time.time() + 20
+    while len(panel.fake.asked) < 2:
+        assert time.time() < deadline, "the worker never checked the request count"
+        time.sleep(0.05)
+    assert panel.post(f"/api/runs/{run_id}/stop", {}).status_code == 202
+    events = panel.events(run_id)
+    assert "wait" in _kinds(events) and events[-1] == ("end", {"state": "stopped"})
+    assert not any(e == "step" and d["step"]["kind"] == "model" for e, d in events)
+    panel.wait_idle()
+    asked = len(panel.fake.asked)
+    time.sleep(1.0)
+    assert len(panel.fake.asked) <= asked + 1  # the worker's next report said cancelled: it dropped the job
+    assert not (ROOT / panel.entry(run_id)["log"]).exists()  # never started: no log
+    panel.fake.waits = []
 
 
 def test_replay_run_through_the_worker_is_cut_at_its_first_block(panel):

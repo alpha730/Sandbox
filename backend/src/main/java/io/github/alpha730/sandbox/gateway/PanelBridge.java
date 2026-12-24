@@ -24,4 +24,15 @@ public interface PanelBridge {
 
     /** The start of a job's run was refused. */
     void startFailed(String jobId, GatewayError error);
+
+    /**
+     * The worker took a live job and waits before starting it, until the provider's request count
+     * covers the run's worst case (docs/frontend-design.md §5); it reports every 10 s at most.
+     * True if the job is cancelled (stopped from the page, expired, or not this worker's any more):
+     * the worker then drops it without starting it.
+     */
+    boolean waiting(String jobId, long waitMs, String reason);
+
+    /** The worker cannot run a job it took (it may need more requests than the provider's limit): the job ends as an error. */
+    void refused(String jobId, String message);
 }

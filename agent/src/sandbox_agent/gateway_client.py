@@ -80,6 +80,15 @@ class GatewayClient:
         query = urllib.parse.urlencode({"wait_s": wait_s, "live": "1" if live else "0", "model": model})
         return self._send("GET", "/panel/next?" + query).get("job")
 
+    def panel_waiting(self, job_id: str, wait_ms: int, reason: str) -> bool:
+        """Reports that a taken live job waits for the provider's request count; True if the job was cancelled."""
+        return bool(self._send("POST", f"/panel/jobs/{urllib.parse.quote(job_id, safe='')}/waiting",
+                               {"wait_ms": int(wait_ms), "reason": reason}).get("cancelled"))
+
+    def panel_refused(self, job_id: str, message: str) -> None:
+        """The worker cannot run a job it took; the panel ends it as an error with this message."""
+        self._send("POST", f"/panel/jobs/{urllib.parse.quote(job_id, safe='')}/refused", {"message": message})
+
     def rate_limits(self, model: str) -> dict:
         """The provider's x-ratelimit-* headers from the newest logged reply for `model` (found, headers, age_ms)."""
         return self._send("GET", "/rate-limits?model=" + urllib.parse.quote(model, safe="/"))
